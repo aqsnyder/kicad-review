@@ -99,14 +99,20 @@ def build_flow_model(
         if t[1]:
             pcb_tracks_by_net[t[1]].append((float(t[3]), float(t[4]), float(t[5]), float(t[6]), int(t[0])))
 
-    # Group default-sheet schematic wires by net
-    sch_wires_by_net: dict[str, list[tuple[float, float, float, float]]] = defaultdict(list)
+    # Group schematic wires by sheet ID and net so Flow works across all sheets
+    def_id = sch.get("default_sheet", 1) if sch else 1
+    sch_wires_by_sheet_net: dict[int, dict[str, list[tuple[float, float, float, float]]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    all_sch_nets: set[str] = set()
     if sch and sch.get("sheets"):
-        def_id = sch.get("default_sheet", 1)
-        sheet = next((s for s in sch["sheets"] if s["id"] == def_id), sch["sheets"][0])
-        for w in sheet.get("wires", []):
-            if w[4]:
-                sch_wires_by_net[w[4]].append((float(w[0]), float(w[1]), float(w[2]), float(w[3])))
+        for sheet in sch["sheets"]:
+            sid = int(sheet["id"])
+            for w in sheet.get("wires", []):
+                if w[4]:
+                    sch_wires_by_sheet_net[sid][w[4]].append((float(w[0]), float(w[1]), float(w[2]), float(w[3])))
+                    all_sch_nets.add(w[4])
+    sch_wires_by_net = sch_wires_by_sheet_net.get(def_id, {})
 
     # Pull real rail currents & source/load annotations from kicad-physics rails study
     rail_info: dict[str, dict[str, Any]] = {}
@@ -149,9 +155,10 @@ def build_flow_model(
         ch_nets: list[str] = []
         pcb_segs: list[list[int | float]] = []
         sch_segs: list[list[int | float]] = []
+        sch_segs_by_sheet: dict[str, list[list[int | float]]] = {}
         annotations: list[dict[str, Any]] = []
 
-        for net in sorted(set(pcb_tracks_by_net.keys()) | set(sch_wires_by_net.keys())):
+        for net in sorted(set(pcb_tracks_by_net.keys()) | all_sch_nets):
             cls = _classify_net(net)
             if cid == "power" and cls not in ("power", "power_path") and net not in rail_info:
                 continue
@@ -170,6 +177,12 @@ def build_flow_model(
             sw = sch_wires_by_net.get(net, [])
             sch_start = (sw[0][0], sw[0][1]) if sw else None
             sch_segs.extend(_order_segments(sw, sch_start))
+
+            for sid, net_map in sch_wires_by_sheet_net.items():
+                sw_s = net_map.get(net)
+                if sw_s:
+                    ordered_s = _order_segments(sw_s, (sw_s[0][0], sw_s[0][1]))
+                    sch_segs_by_sheet.setdefault(str(sid), []).extend(ordered_s)
 
             if net in rail_info:
                 ri = rail_info[net]
@@ -195,6 +208,7 @@ def build_flow_model(
                     "nets": ch_nets,
                     "pcb_segs": pcb_segs,
                     "sch_segs": sch_segs,
+                    "sch_segs_by_sheet": sch_segs_by_sheet,
                     "annotations": annotations,
                 }
             )

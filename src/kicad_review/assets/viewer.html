@@ -237,9 +237,10 @@
       to { stroke-dashoffset: 0; }
     }
     .hl-pulse { animation: pulseRing 1.3s ease-in-out infinite; }
+    body.no-pulse .hl-pulse { animation: none !important; opacity: 0.85; stroke-width: 0.3; }
     @keyframes pulseRing {
-      0%, 100% { opacity: 0.95; stroke-width: 0.9; }
-      50% { opacity: 0.3; stroke-width: 1.9; }
+      0%, 100% { opacity: 0.95; stroke-width: 0.25; }
+      50% { opacity: 0.35; stroke-width: 0.5; }
     }
 
     /* 3D Tab */
@@ -255,6 +256,33 @@
       padding: 2px 6px; border-radius: 4px; font-family: var(--mono); font-size: 11px; font-weight: 700;
       white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.35);
     }
+    .probe-callout {
+      position: absolute; z-index: 25; pointer-events: none;
+      transform: translate(-50%, calc(-100% - 12px));
+      display: inline-flex; align-items: center; gap: 6px; max-width: 340px;
+      background: rgba(15,23,42,0.94); color: #f8fafc;
+      border: 1px solid #facc15; border-radius: 6px;
+      padding: 4px 8px; font-size: 12px; line-height: 1.25; white-space: nowrap;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.38);
+      backdrop-filter: blur(4px);
+    }
+    .probe-callout::after {
+      content: ""; position: absolute; left: 50%; top: 100%;
+      transform: translateX(-50%);
+      border: 5px solid transparent; border-top-color: #facc15;
+    }
+    .probe-callout.kind-net { border-color: #38bdf8; }
+    .probe-callout.kind-net::after { border-top-color: #38bdf8; }
+    .probe-callout .pc-title { font-family: var(--mono); font-weight: 700; color: #facc15; }
+    .probe-callout.kind-net .pc-title { color: #38bdf8; }
+    .probe-callout .pc-net { font-family: var(--mono); font-weight: 600; color: #38bdf8; }
+    .probe-callout .pc-sub { color: #cbd5e1; font-size: 11px; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+    .probe-callout .pc-close {
+      pointer-events: auto; cursor: pointer; margin-left: 2px;
+      background: transparent; border: none; color: #94a3b8;
+      padding: 0 2px; font-size: 13px; line-height: 1;
+    }
+    .probe-callout .pc-close:hover { color: #ffffff; background: transparent; border: none; }
     .renders-grid {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
       gap: 16px; padding: 16px; height: 100%; overflow-y: auto; background: var(--bg);
@@ -366,6 +394,7 @@
       </div>
       <div class="canvas-wrap" style="background:var(--sch-bg);">
         <svg id="schSvg" class="ecad-svg"></svg>
+        <div id="schCallout" class="probe-callout hidden"></div>
         <div id="schFlowLegend" class="flow-legend hidden"></div>
         <div id="schHud" class="hud hidden"></div>
       </div>
@@ -390,6 +419,7 @@
       </div>
       <div class="canvas-wrap" style="background:var(--pcb-bg);">
         <svg id="pcbSvg" class="ecad-svg"></svg>
+        <div id="pcbCallout" class="probe-callout hidden"></div>
         <div id="pcbFlowLegend" class="flow-legend hidden"></div>
         <div id="pcbHud" class="hud">Hover to inspect • Click to cross-probe • Scroll to zoom</div>
         <div id="pcbModeBadge" class="badge-top-right">X-RAY (Top Orientation)</div>
@@ -418,7 +448,6 @@
           <input id="rngExplode" type="range" min="0" max="100" value="0" style="width:92px;" />
         </label>
         <label class="chk-lbl"><input id="chk3dParts" type="checkbox" checked /> Parts</label>
-        <label class="chk-lbl"><input id="chk3dLenses" type="checkbox" checked /> Lenses</label>
         <label class="chk-lbl"><input id="chk3dTracks" type="checkbox" checked /> Copper</label>
         <label class="chk-lbl"><input id="chk3dSilk" type="checkbox" checked /> Silk</label>
         <button id="btn3dFull" title="Toggle fullscreen 3D Board (Esc to exit)">⛶ Full</button>
@@ -449,6 +478,8 @@
       <span style="color:var(--muted);">Click any component, wire, pad, track, or finding pin to cross-probe Schematic ↔ PCB ↔ 3D.</span>
     </div>
     <div class="pane-bar-group">
+      <label class="chk-lbl" title="Toggle pulsing animation on highlighted pins and parts"><input type="checkbox" id="chkPulse" checked /><span>Pulse</span></label>
+      <button id="btnFindingAlerts" class="active" title="Show/hide finding pins and finding highlights on Schematic, PCB, and 3D">Alerts: On</button>
       <button id="btnExportMd" title="Copy review checklist as GitHub Issue Markdown">Copy Issue MD</button>
       <button id="btnExportToml" title="Download board.review.toml sidecar">Export .review.toml</button>
       <button id="btnToggleFindings">Hide Findings ▾</button>
@@ -481,9 +512,13 @@ const state = {
   flowOn: false,
   flowChannels: { power: true, signal: true, ground: true },
   pinMode: false,
+  findingAlerts: true,
+  pulseOn: true,
   layers: { zones: true, silk: true, pins: true, cu: {} },
   selectedRef: null,
   selectedNet: null,
+  selectedPad: null,
+  probe: null,
   selectedRefsBatch: [],
   selectedFindingId: null,
   findings: (REVIEW_DATA.findings || []).map(f => ({ ...f })),
@@ -496,7 +531,6 @@ const state = {
     zoom: 1.0,
     explode: 0,
     showParts: true,
-    showLenses: true,
     showTracks: true,
     showSilk: true,
     panMode: false,
@@ -843,12 +877,22 @@ function arcPath(x1, y1, xm, ym, x2, y2) {
 }
 function applyViewBox(svg, vb) {
   svg.setAttribute("viewBox", `${vb.x.toFixed(3)} ${vb.y.toFixed(3)} ${vb.w.toFixed(3)} ${vb.h.toFixed(3)}`);
+  if (typeof updateCallouts === "function") updateCallouts();
 }
 function svgPt(svg, ev) {
   const pt = svg.createSVGPoint();
   pt.x = ev.clientX; pt.y = ev.clientY;
   const ctm = svg.getScreenCTM();
   return ctm ? pt.matrixTransform(ctm.inverse()) : { x: 0, y: 0 };
+}
+function svgToWrapPx(svg, x, y) {
+  const ctm = svg.getScreenCTM();
+  if (!ctm || !svg.parentElement) return null;
+  const pt = svg.createSVGPoint();
+  pt.x = x; pt.y = y;
+  const s = pt.matrixTransform(ctm);
+  const r = svg.parentElement.getBoundingClientRect();
+  return { x: s.x - r.left, y: s.y - r.top, w: r.width, h: r.height };
 }
 
 // ==================== SCHEMATIC RENDERER ====================
@@ -999,25 +1043,32 @@ function renderSchematic() {
     const [x1, y1, x2, y2, net] = w;
     const hit = el("line", { x1, y1, x2, y2, stroke: "transparent", "stroke-width": 2.3, style: "cursor:pointer" }, gWires);
     const vis = el("line", { x1, y1, x2, y2, stroke: "#0b7a2c", "stroke-width": 0.42, style: "pointer-events:none" }, gWires);
-    schWireNodes.push({ vis, net });
-    hit.addEventListener("click", ev => { ev.stopPropagation(); selectNet(net); });
+    schWireNodes.push({ vis, net, mx: (x1+x2)/2, my: (y1+y2)/2 });
+    hit.addEventListener("click", ev => {
+      if (schSvg.dataset.justDragged === "1") return;
+      ev.stopPropagation();
+      const pt = svgPt(schSvg, ev);
+      selectNet(net, { schPt: [pt.x, pt.y], schSheet: sheet.id, detail: "Schematic Wire" });
+    });
     hit.addEventListener("mouseenter", () => showSchHud(net ? `Net: ${net}` : "Wire"));
     hit.addEventListener("mouseleave", () => schHud.classList.add("hidden"));
   });
 
-  // Flow animation overlay on schematic
+  // Flow animation overlay on schematic (supports every sheet in multi-sheet designs)
   const gSchFlow = el("g", { id: "schFlowLayer", style: state.flowOn ? "" : "display:none" }, root);
-  if (sheet.id === SCH.default_sheet) {
-    FLOW.channels.forEach(ch => {
-      if (!state.flowChannels[ch.id]) return;
-      ch.sch_segs.forEach(s => {
-        el("line", {
-          x1: s[0], y1: s[1], x2: s[2], y2: s[3],
-          stroke: ch.color, "stroke-width": 1.15, class: "flow-dash", opacity: 0.9
-        }, gSchFlow);
-      });
+  FLOW.channels.forEach(ch => {
+    if (!state.flowChannels[ch.id]) return;
+    const bySheet = ch.sch_segs_by_sheet;
+    const segs = bySheet
+      ? (bySheet[String(sheet.id)] || [])
+      : (sheet.id === SCH.default_sheet ? (ch.sch_segs || []) : []);
+    segs.forEach(s => {
+      el("line", {
+        x1: s[0], y1: s[1], x2: s[2], y2: s[3],
+        stroke: ch.color, "stroke-width": 1.15, class: "flow-dash", opacity: 0.9
+      }, gSchFlow);
     });
-  }
+  });
 
   // Junctions & No-connects
   const gJunc = el("g", { fill: "#0b7a2c" }, root);
@@ -1102,12 +1153,21 @@ function renderSchematic() {
       const box = el("rect", { x: minSx-pad, y: minSy-pad, width: (maxSx-minSx)+pad*2, height: (maxSy-minSy)+pad*2, rx: 1.0, fill: "transparent", stroke: "transparent", "stroke-width": 0.7 }, grp);
       if (!schSymNodes.has(sy.r)) schSymNodes.set(sy.r, []);
       schSymNodes.get(sy.r).push({ grp, box, cx: (minSx+maxSx)/2, cy: (minSy+maxSy)/2, sy });
-      grp.addEventListener("click", ev => { ev.stopPropagation(); selectComponent(sy.r, "sch"); });
+      grp.addEventListener("click", ev => {
+        if (schSvg.dataset.justDragged === "1") return;
+        ev.stopPropagation();
+        selectComponent(sy.r, "sch");
+      });
       grp.addEventListener("mouseenter", () => showSchHud(`${sy.r} • ${sy.v}`));
       grp.addEventListener("mouseleave", () => schHud.classList.add("hidden"));
     } else if (isPwr && sy.v !== "PWR_FLAG") {
       grp.style.cursor = "pointer";
-      grp.addEventListener("click", ev => { ev.stopPropagation(); selectNet(sy.v); });
+      grp.addEventListener("click", ev => {
+        if (schSvg.dataset.justDragged === "1") return;
+        ev.stopPropagation();
+        const pt = svgPt(schSvg, ev);
+        selectNet(sy.v, { schPt: [pt.x, pt.y], schSheet: sheet.id, detail: "Power Net" });
+      });
     }
   });
 
@@ -1119,8 +1179,12 @@ function renderSchematic() {
     const pill = el("rect", { x: x-0.5, y: y-2.2, width: Math.max(4, name.length*1.25+1.2), height: 2.5, rx: 0.4, fill: "rgba(253,252,247,0.9)", stroke: "transparent", "stroke-width": 0.35 }, g);
     const te = el("text", { x: x+0.1, y: y-0.4, fill: "#111827", "font-size": 1.9, "font-weight": "700", "font-family": "var(--mono)" }, g);
     te.textContent = name;
-    schLabelNodes.push({ pill, text: te, net: name });
-    g.addEventListener("click", ev => { ev.stopPropagation(); selectNet(name); });
+    schLabelNodes.push({ pill, text: te, net: name, x, y });
+    g.addEventListener("click", ev => {
+      if (schSvg.dataset.justDragged === "1") return;
+      ev.stopPropagation();
+      selectNet(name, { schPt: [x, y], schSheet: sheet.id, detail: "Net Label" });
+    });
   });
 
   el("g", { id: "schHighlight", style: "pointer-events:none" }, root);
@@ -1244,6 +1308,11 @@ function buildPcb() {
 
   const colorOf = lid => (PCB.layers[lid] ? PCB.layers[lid].color : "#94a3b8");
 
+  const pcbClickPt = ev => {
+    const pt = svgPt(pcbSvg, ev);
+    return [state.pcbMode === "bottom" ? (2 * pcbCenterX - pt.x) : pt.x, pt.y];
+  };
+
   // Zones & KiCad 9 Teardrops (no stroke on keyhole-bridged zones to avoid diagonal seam artifacts)
   PCB.zones.forEach(z => {
     const [lid, net, flat, isTd] = z;
@@ -1260,7 +1329,12 @@ function buildPcb() {
     }, parent);
     pcbNetEls.push({ node: poly, net, kind: isTd ? "teardrop" : "zone", col, baseOp });
     if (net) {
-      poly.addEventListener("click", ev => { if (state.pinMode) return; ev.stopPropagation(); selectNet(net); });
+      poly.addEventListener("click", ev => {
+        if (pcbSvg.dataset.justDragged === "1") return;
+        if (state.pinMode) return;
+        ev.stopPropagation();
+        selectNet(net, { pcbPt: pcbClickPt(ev), detail: `${isTd ? "Teardrop" : "Zone"} (${PCB.layers[lid].name})` });
+      });
     }
     poly.addEventListener("mouseenter", () => setPcbHover(
       `${isTd ? "Teardrop" : "Zone"}: ${net || "(unconnected copper)"} (${PCB.layers[lid].name})`
@@ -1275,7 +1349,12 @@ function buildPcb() {
       x1, y1, x2, y2, stroke: col, "stroke-width": w, opacity: 0.9, style: "cursor:pointer"
     }, trackGroups.get(lid));
     pcbNetEls.push({ node: ln, net, kind: "track", col });
-    ln.addEventListener("click", ev => { if (state.pinMode) return; ev.stopPropagation(); selectNet(net); });
+    ln.addEventListener("click", ev => {
+      if (pcbSvg.dataset.justDragged === "1") return;
+      if (state.pinMode) return;
+      ev.stopPropagation();
+      selectNet(net, { pcbPt: pcbClickPt(ev), detail: `${PCB.layers[lid].name} Track (${w} mm)` });
+    });
     ln.addEventListener("mouseenter", () => setPcbHover(`Track: ${net} (${w} mm, ${PCB.layers[lid].name})`));
   });
 
@@ -1286,13 +1365,23 @@ function buildPcb() {
     const ring = el("circle", { cx: x, cy: y, r: sz/2, fill: "#d4af37", stroke: "#fef08a", "stroke-width": 0.08 }, g);
     el("circle", { cx: x, cy: y, r: dr/2, fill: "#090b0f" }, gDrills);
     pcbNetEls.push({ node: ring, net, kind: "via", col: "#d4af37" });
-    g.addEventListener("click", ev => { if (state.pinMode) return; ev.stopPropagation(); selectNet(net); });
+    g.addEventListener("click", ev => {
+      if (pcbSvg.dataset.justDragged === "1") return;
+      if (state.pinMode) return;
+      ev.stopPropagation();
+      selectNet(net, { pcbPt: [x, y], detail: `Via Ø${dr}/${sz} mm` });
+    });
     g.addEventListener("mouseenter", () => setPcbHover(`Via: ${net} (Ø${dr}/${sz} mm)`));
   });
 
   // Footprints
   const frontId = PCB.layers.find(l => l.name === "F.Cu")?.id ?? 0;
   const backId = PCB.layers.find(l => l.name === "B.Cu")?.id ?? (PCB.layers.length - 1);
+
+  const topSilkCol = (PCB.stackup && PCB.stackup.silk_hex) || "#f8fafc";
+  const isYellowSilk = PCB.stackup && String(PCB.stackup.silk_color || "").toLowerCase() === "yellow";
+  const botSilkCol = isYellowSilk ? "#eab308" : "#cbd5e1";
+  const botTxtCol = isYellowSilk ? "#fde047" : "#93c5fd";
 
   PCB.fps.forEach(fp => {
     const isTop = fp.s === 0;
@@ -1304,8 +1393,14 @@ function buildPcb() {
     fp.p.forEach(p => {
       const [pnum, tc, sc, px, py, pw, ph, pang, dr, net] = p;
       if (tc === 2) {
-        el("circle", { cx: px, cy: py, r: dr/2, fill: "#090b0f", stroke: "#94a3b8", "stroke-width": 0.12, style: "cursor:pointer" }, gDrills)
-          .addEventListener("click", ev => { if (state.pinMode) return; ev.stopPropagation(); selectComponent(fp.r, "pcb"); });
+        const hole = el("circle", { cx: px, cy: py, r: dr/2, fill: "#090b0f", stroke: "#94a3b8", "stroke-width": 0.12, style: "cursor:pointer" }, gDrills);
+        hole.addEventListener("click", ev => {
+          if (pcbSvg.dataset.justDragged === "1") return;
+          if (state.pinMode) return;
+          ev.stopPropagation();
+          selectPad(fp.r, pnum || "NPTH", "", px, py, dr, tc, dr, dr, 0, 1);
+        });
+        hole.addEventListener("mouseenter", () => setPcbHover(`${fp.r} NPTH Ø${dr} mm • ${fp.v||fp.l}`));
         return;
       }
       const target = tc === 1 ? gPthVias : padParent;
@@ -1324,7 +1419,12 @@ function buildPcb() {
       if (tc === 1 && dr > 0) el("circle", { cx: px, cy: py, r: dr/2, fill: "#090b0f" }, gDrills);
       if (net) pcbNetEls.push({ node: pNode, net, kind: "pad", col });
       pNode.style.cursor = "pointer";
-      pNode.addEventListener("click", ev => { if (state.pinMode) return; ev.stopPropagation(); selectComponent(fp.r, "pcb"); });
+      pNode.addEventListener("click", ev => {
+        if (pcbSvg.dataset.justDragged === "1") return;
+        if (state.pinMode) return;
+        ev.stopPropagation();
+        selectPad(fp.r, pnum, net, px, py, dr, tc, pw, ph, pang, sc);
+      });
       pNode.addEventListener("mouseenter", () => setPcbHover(`${fp.r}.${pnum||'?'} • ${net||'(no net)'} • ${fp.v||fp.l}`));
     });
 
@@ -1333,7 +1433,7 @@ function buildPcb() {
     const gS = el("g", { transform: `translate(${fp.x},${fp.y}) rotate(${-fp.a})` }, silkParent);
     tpl.forEach(g => {
       const isSilk = g[1] === 0;
-      const stroke = isSilk ? (isTop ? "#f8fafc" : "#cbd5e1") : "rgba(148,163,184,0.3)";
+      const stroke = isSilk ? (isTop ? topSilkCol : botSilkCol) : "rgba(148,163,184,0.3)";
       const sw = isSilk ? 0.14 : 0.08;
       if (g[0] === "L") el("line", { x1: g[2], y1: g[3], x2: g[4], y2: g[5], stroke, "stroke-width": sw, "stroke-linecap": "round" }, gS);
       else if (g[0] === "R") el("rect", { x: Math.min(g[2],g[4]), y: Math.min(g[3],g[5]), width: Math.abs(g[4]-g[2]), height: Math.abs(g[5]-g[3]), fill: "none", stroke, "stroke-width": sw }, gS);
@@ -1343,7 +1443,7 @@ function buildPcb() {
     });
 
     if (fp.lp) {
-      const logoFill = isTop ? "#f8fafc" : "#cbd5e1";
+      const logoFill = isTop ? topSilkCol : botSilkCol;
       fp.lp.forEach(flat => el("polygon", {
         points: flatToPoints(flat), fill: logoFill, stroke: "none", "shape-rendering": "geometricPrecision"
       }, silkParent));
@@ -1351,18 +1451,24 @@ function buildPcb() {
     if (fp.ri && !fp.ri[3]) {
       const [rx, ry, rang] = fp.ri;
       const t = el("text", {
-        x: rx, y: ry + 0.35, fill: isTop ? "#f1f5f9" : "#93c5fd",
+        x: rx, y: ry + 0.35, fill: isTop ? topSilkCol : botTxtCol,
         "font-size": 1.05, "font-weight": "600", "text-anchor": "middle", "font-family": "var(--mono)",
-        "data-bx": rx, "data-by": ry + 0.35, "data-ang": rang, class: "pcb-txt"
+        "data-bx": rx, "data-by": ry + 0.35, "data-ang": rang, class: "pcb-txt", style: "cursor:pointer"
       }, silkParent);
       t.textContent = fp.r;
+      t.addEventListener("click", ev => {
+        if (pcbSvg.dataset.justDragged === "1") return;
+        if (state.pinMode) return;
+        ev.stopPropagation();
+        selectComponent(fp.r, "pcb");
+      });
     }
   });
 
   // Board-level silkscreen graphics (lines, arcs, circles, rects, polygons)
   (PCB.silks || []).forEach(sg => {
     const parent = sg[1] === 0 ? gFSilk : gBSilk;
-    const stroke = sg[1] === 0 ? "#f8fafc" : "#cbd5e1";
+    const stroke = sg[1] === 0 ? topSilkCol : botSilkCol;
     if (sg[0] === "L") el("line", { x1: sg[2], y1: sg[3], x2: sg[4], y2: sg[5], stroke, "stroke-width": 0.14, "stroke-linecap": "round" }, parent);
     else if (sg[0] === "A") el("path", { d: arcPath(sg[2], sg[3], sg[4], sg[5], sg[6], sg[7]), fill: "none", stroke, "stroke-width": 0.14, "stroke-linecap": "round" }, parent);
     else if (sg[0] === "C") el("circle", { cx: sg[2], cy: sg[3], r: sg[4], fill: "none", stroke, "stroke-width": 0.14 }, parent);
@@ -1374,7 +1480,7 @@ function buildPcb() {
   PCB.texts.forEach(gt => {
     const [side, txt, x, y, ang, sz] = gt;
     const t = el("text", {
-      x, y: y + sz*0.32, fill: side === 0 ? "#e2e8f0" : "#bae6fd",
+      x, y: y + sz*0.32, fill: side === 0 ? topSilkCol : botTxtCol,
       "font-size": Math.max(0.85, Math.min(2.1, sz * 0.92)), "font-weight": sz > 1.3 ? "700" : "500",
       "text-anchor": "middle", "font-family": "var(--mono)",
       "data-bx": x, "data-by": y + sz*0.32, "data-ang": ang, class: "pcb-txt"
@@ -1482,8 +1588,8 @@ function renderPcbFindingPins() {
     const isSel = state.selectedFindingId === f.id;
     const col = f.sev === "high" ? "#ef4444" : (f.sev === "med" ? "#f59e0b" : "#38bdf8");
     const pg = el("g", { transform: `translate(${px},${py})`, style: "cursor:pointer", "data-finding-id": f.id }, g);
-    // Generous transparent hit target for effortless clicking
-    el("circle", { r: 2.8, fill: "transparent" }, pg);
+    // Tight hit target matching visible pin badge so adjacent pads/tracks stay easy to click
+    el("circle", { r: 1.85, fill: "transparent" }, pg);
     if (isSel) {
       el("circle", { r: 2.4, fill: "rgba(250,204,21,0.25)", stroke: "#facc15", "stroke-width": 0.45, class: "hl-pulse" }, pg);
     }
@@ -1495,6 +1601,7 @@ function renderPcbFindingPins() {
     }, pg);
     t.textContent = String(idx + 1);
     pg.addEventListener("click", ev => {
+      if (pcbSvg.dataset.justDragged === "1" || state.pinMode) return;
       ev.stopPropagation();
       selectFinding(f.id, "pin");
     });
@@ -1535,6 +1642,7 @@ function applyPcbMode(mode) {
   });
   pcbSvg.querySelectorAll(".finding-pin-txt").forEach(t => t.setAttribute("transform", isMir ? "scale(-1,1)" : ""));
   applyPcbLayers();
+  if (typeof updateCallouts === "function") updateCallouts();
 }
 
 function applyPcbLayers() {
@@ -1555,7 +1663,7 @@ function applyPcbLayers() {
   const pf = document.getElementById("layFindings");
   if (fs) fs.style.display = (state.layers.cu[frontId] && state.layers.silk) ? "" : "none";
   if (bs) bs.style.display = (state.layers.cu[backId] && state.layers.silk) ? "" : "none";
-  if (pf) pf.style.display = state.layers.pins ? "" : "none";
+  if (pf) pf.style.display = (state.layers.pins && state.findingAlerts) ? "" : "none";
   if (state.flowOn) renderPcbFlowLayer();
 }
 
@@ -1571,9 +1679,11 @@ function toggleFlow(force) {
 
 // ==================== CROSS-PROBING ====================
 function updateHighlights() {
-  const fObj = state.selectedFindingId ? state.findings.find(f => f.id === state.selectedFindingId) : null;
+  const fObj = (state.findingAlerts && state.selectedFindingId)
+    ? state.findings.find(f => f.id === state.selectedFindingId)
+    : null;
   const hlRefs = new Set([
-    ...(state.selectedRefsBatch || []),
+    ...((state.findingAlerts || !state.selectedFindingId) ? (state.selectedRefsBatch || []) : []),
     ...(fObj ? (fObj.refs || []) : []),
     ...(state.selectedRef ? [state.selectedRef] : []),
   ]);
@@ -1581,18 +1691,18 @@ function updateHighlights() {
     ...(fObj ? (fObj.nets || []) : []),
     ...(state.selectedNet ? [state.selectedNet] : []),
   ]);
+  const pulseCls = (state.pulseOn && hlRefs.size <= 6) ? "hl-pulse" : "";
 
-  // Schematic highlights
+  // Schematic highlights (clean symbol bounding box — no distracting giant circles)
   const schHl = document.getElementById("schHighlight");
   if (schHl) {
     schHl.innerHTML = "";
     schSymNodes.forEach((arr, r) => {
-      arr.forEach(({ box, cx, cy }) => {
+      arr.forEach(({ box }) => {
         if (hlRefs.has(r)) {
-          box.setAttribute("fill", "rgba(250,204,21,0.28)");
+          box.setAttribute("fill", "rgba(250,204,21,0.22)");
           box.setAttribute("stroke", "#ea580c");
-          box.setAttribute("stroke-width", "1.1");
-          el("circle", { cx, cy, r: 6.2, fill: "none", stroke: "#ea580c", class: "hl-pulse" }, schHl);
+          box.setAttribute("stroke-width", "0.75");
         } else {
           box.setAttribute("fill", "transparent");
           box.setAttribute("stroke", "transparent");
@@ -1615,7 +1725,7 @@ function updateHighlights() {
     }
   });
 
-  // PCB highlights
+  // PCB highlights (clean ECAD outline hugging exact part/pad geometry — no bullseye/crosshair clutter)
   const pcbHl = document.getElementById("pcbHighlight");
   if (pcbHl) {
     pcbHl.innerHTML = "";
@@ -1625,7 +1735,7 @@ function updateHighlights() {
         if (kind === "track") { node.setAttribute("stroke", "#facc15"); node.setAttribute("opacity", "1"); }
         else if (kind === "zone") { node.setAttribute("fill", "#facc15"); node.setAttribute("fill-opacity", "0.52"); node.setAttribute("stroke", "none"); }
         else if (kind === "teardrop") { node.setAttribute("fill", "#facc15"); node.setAttribute("fill-opacity", "1"); }
-        else { node.setAttribute("stroke", "#facc15"); node.setAttribute("stroke-width", "0.28"); }
+        else { node.setAttribute("stroke", "#facc15"); node.setAttribute("stroke-width", "0.22"); }
       } else {
         if (kind === "track") { node.setAttribute("stroke", col); node.setAttribute("opacity", hlNets.size ? "0.24" : "0.9"); }
         else if (kind === "zone") { node.setAttribute("fill", col); node.setAttribute("fill-opacity", hlNets.size ? "0.14" : String(baseOp ?? 0.34)); node.setAttribute("stroke", "none"); }
@@ -1636,19 +1746,63 @@ function updateHighlights() {
     hlRefs.forEach(r => {
       const fp = fpByRef.get(r);
       if (!fp) return;
-      el("circle", { cx: fp.x, cy: fp.y, r: 3.3, fill: "rgba(250,204,21,0.18)", stroke: "#facc15", class: "hl-pulse" }, pcbHl);
-      el("line", { x1: fp.x-4.5, y1: fp.y, x2: fp.x+4.5, y2: fp.y, stroke: "#facc15", "stroke-width": 0.2, "stroke-dasharray": "0.6,0.4" }, pcbHl);
-      el("line", { x1: fp.x, y1: fp.y-4.5, x2: fp.x, y2: fp.y+4.5, stroke: "#facc15", "stroke-width": 0.2, "stroke-dasharray": "0.6,0.4" }, pcbHl);
+      const isPadOwner = Boolean(state.selectedPad && state.selectedPad.ref === r);
+      const m = fp.m3d || {};
+      const cx = (m.cx != null) ? m.cx : fp.x;
+      const cy = (m.cy != null) ? m.cy : fp.y;
+      const w = Math.max(1.2, (m.w || 2.0) + 0.5);
+      const d = Math.max(1.2, (m.d || 2.0) + 0.5);
+      el("rect", {
+        x: -w / 2, y: -d / 2, width: w, height: d, rx: 0.35, ry: 0.35,
+        transform: `translate(${cx},${cy}) rotate(${-(fp.a || 0)})`,
+        fill: isPadOwner ? "none" : "rgba(250,204,21,0.08)",
+        stroke: "#facc15",
+        "stroke-width": isPadOwner ? 0.14 : 0.18,
+        "stroke-opacity": isPadOwner ? 0.55 : 0.95,
+        "stroke-dasharray": isPadOwner ? "0.6,0.35" : ""
+      }, pcbHl);
     });
+    if (state.selectedPad) {
+      const sp = state.selectedPad;
+      const pw = Math.max(0.5, (sp.pw || 1.2) + 0.22);
+      const ph = Math.max(0.5, (sp.ph || 1.2) + 0.22);
+      if (sp.sc === 1) {
+        el("circle", {
+          cx: sp.x, cy: sp.y, r: pw / 2,
+          fill: "rgba(56,189,248,0.20)", stroke: "#38bdf8", "stroke-width": 0.16
+        }, pcbHl);
+      } else {
+        const rx = sp.sc === 3 ? Math.min(pw, ph) * 0.5 : Math.min(pw, ph) * 0.2;
+        el("rect", {
+          x: -pw / 2, y: -ph / 2, width: pw, height: ph, rx, ry: rx,
+          transform: `translate(${sp.x},${sp.y}) rotate(${-(sp.pang || 0)})`,
+          fill: "rgba(56,189,248,0.20)", stroke: "#38bdf8", "stroke-width": 0.16
+        }, pcbHl);
+      }
+    }
     if (fObj && fObj.x != null && fObj.y != null && !hlRefs.size) {
-      el("circle", { cx: fObj.x, cy: fObj.y, r: 3.0, fill: "rgba(250,204,21,0.22)", stroke: "#facc15", class: "hl-pulse" }, pcbHl);
+      el("circle", { cx: fObj.x, cy: fObj.y, r: 2.2, fill: "rgba(250,204,21,0.14)", stroke: "#facc15", "stroke-width": 0.28, class: state.pulseOn ? "hl-pulse" : "" }, pcbHl);
     }
   }
   renderPcbFindingPins();
+  updateCallouts();
 
   // Inspector bar
   const box = document.getElementById("inspectorContent");
-  if (state.selectedRef && fpByRef.has(state.selectedRef)) {
+  if (state.selectedPad && fpByRef.has(state.selectedPad.ref)) {
+    const sp = state.selectedPad;
+    const fp = fpByRef.get(sp.ref);
+    const b = fp.b;
+    box.innerHTML = `
+      <strong class="mono" style="color:var(--primary)">${fp.r}.${sp.pad || "?"}</strong>
+      <span>Net: <code class="mono" style="color:#38bdf8">${sp.net || "(unconnected)"}</code></span>
+      <span>Value: <code class="mono">${fp.v||"—"}</code></span>
+      ${b && b[1] ? `<span>MPN: <code class="mono">${b[1]}</code></span>` : ""}
+      ${sp.drill > 0 ? `<span>Drill: <code class="mono">Ø${sp.drill} mm</code></span>` : ""}
+      <span>Side: ${fp.s===0?"Top":"Bottom"}</span>
+      <span>Pad Pos: <code class="mono">(${sp.x}, ${sp.y}) mm</code></span>
+    `;
+  } else if (state.selectedRef && fpByRef.has(state.selectedRef)) {
     const fp = fpByRef.get(state.selectedRef);
     const pNets = [...new Set(fp.p.map(p => p[9]).filter(Boolean))];
     const b = fp.b;
@@ -1672,18 +1826,137 @@ function updateHighlights() {
     box.innerHTML = `<span style="color:var(--muted);">Click any component, wire, pad, track, or finding pin to cross-probe Schematic ↔ PCB ↔ 3D.</span>`;
   }
 
-  const hasSel = Boolean(state.selectedRef || state.selectedNet || state.selectedRefsBatch.length || state.selectedFindingId);
+  const hasSel = Boolean(state.selectedRef || state.selectedNet || state.selectedPad || state.selectedRefsBatch.length || state.selectedFindingId);
   document.getElementById("btnClear")?.classList.toggle("hidden", !hasSel);
 
   if (typeof mark3dDirty === "function") mark3dDirty(true);
   if (state.tab === "view3d") draw3d();
 }
 
+function _buildCalloutHtml(pr) {
+  const esc = s => String(s || "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+  let inner = `<span class="pc-title">${esc(pr.title)}</span>`;
+  if (pr.net && pr.kind !== "net") inner += `<span class="pc-net">${esc(pr.net)}</span>`;
+  if (pr.sub) inner += `<span class="pc-sub">${esc(pr.sub)}</span>`;
+  inner += `<button class="pc-close" title="Clear selection (Esc)">×</button>`;
+  return inner;
+}
+
+function _placeCallout(elBox, svg, pt, pr) {
+  if (!elBox || !svg || !pt || !pr) { if (elBox) elBox.classList.add("hidden"); return; }
+  const px = svgToWrapPx(svg, pt[0], pt[1]);
+  if (!px || px.w < 20 || px.h < 20 || px.x < -20 || px.x > px.w + 20 || px.y < -20 || px.y > px.h + 20) {
+    elBox.classList.add("hidden");
+    return;
+  }
+  elBox.className = `probe-callout kind-${pr.kind || "part"}`;
+  elBox.innerHTML = _buildCalloutHtml(pr);
+  elBox.querySelector(".pc-close")?.addEventListener("click", ev => { ev.stopPropagation(); clearSelection(); });
+  const cx = Math.max(70, Math.min(px.w - 70, px.x));
+  const cy = Math.max(38, Math.min(px.h - 12, px.y));
+  elBox.style.left = `${cx.toFixed(1)}px`;
+  elBox.style.top = `${cy.toFixed(1)}px`;
+}
+
+function updateCallouts() {
+  const pcbBox = document.getElementById("pcbCallout");
+  const schBox = document.getElementById("schCallout");
+  const pr = state.probe;
+  if (!pr || state.tab !== "viewSplit") {
+    if (pcbBox) pcbBox.classList.add("hidden");
+    if (schBox) schBox.classList.add("hidden");
+    return;
+  }
+  // PCB callout
+  let pPt = pr.pcbPt;
+  if (!pPt && pr.ref && fpByRef.has(pr.ref)) {
+    const fp = fpByRef.get(pr.ref);
+    pPt = [fp.x, fp.y];
+  } else if (!pPt && pr.net && PCB) {
+    const tr = PCB.tracks.find(t => t[1] === pr.net);
+    if (tr) pPt = [(tr[3] + tr[5]) / 2, (tr[4] + tr[6]) / 2];
+    else {
+      for (const fp of PCB.fps) {
+        const pd = fp.p.find(p => p[9] === pr.net);
+        if (pd) { pPt = [pd[3], pd[4]]; break; }
+      }
+    }
+  }
+  if (pPt) {
+    const vx = state.pcbMode === "bottom" ? (2 * pcbCenterX - pPt[0]) : pPt[0];
+    _placeCallout(pcbBox, pcbSvg, [vx, pPt[1]], pr);
+  } else if (pcbBox) {
+    pcbBox.classList.add("hidden");
+  }
+
+  // Schematic callout
+  let sPt = (pr.schPt && (!pr.schSheet || pr.schSheet === state.sheetId)) ? pr.schPt : null;
+  if (!sPt && pr.ref && schSymNodes.has(pr.ref)) {
+    const arr = schSymNodes.get(pr.ref);
+    if (arr && arr.length) sPt = [arr[0].cx, arr[0].cy];
+  } else if (!sPt && pr.net) {
+    const lbl = schLabelNodes.find(l => l.net === pr.net);
+    if (lbl && lbl.x != null) sPt = [lbl.x, lbl.y];
+    else {
+      const wn = schWireNodes.find(w => w.net === pr.net);
+      if (wn && wn.mx != null) sPt = [wn.mx, wn.my];
+    }
+  }
+  if (sPt) _placeCallout(schBox, schSvg, sPt, pr);
+  else if (schBox) schBox.classList.add("hidden");
+}
+
+function selectPad(ref, pnum, net, px, py, drill, tc, pw, ph, pang, sc) {
+  state.selectedRef = ref;
+  state.selectedNet = net || null;
+  state.selectedPad = { ref, pad: pnum, net: net || "", x: px, y: py, drill: drill || 0, tc, pw: pw || 1.2, ph: ph || 1.2, pang: pang || 0, sc: sc || 0 };
+  state.selectedRefsBatch = [];
+  state.selectedFindingId = null;
+  const fp = fpByRef.get(ref);
+  const subParts = [];
+  if (fp && fp.v) subParts.push(fp.v);
+  if (drill > 0) subParts.push(`Ø${drill} mm`);
+  state.probe = {
+    kind: "pad",
+    title: `${ref}.${pnum || "?"}`,
+    net: net ? `Net: ${net}` : "(unconnected)",
+    sub: subParts.join(" • "),
+    ref,
+    pad: pnum,
+    pcbPt: [px, py],
+  };
+  if (compComboCtrl) compComboCtrl.setValue(fpByRef.has(ref) ? ref : "");
+  if (netComboCtrl) netComboCtrl.setValue(net && allNets.has(net) ? net : "");
+  renderFindingDetail();
+
+  // Cross-probe schematic sheet if part lives on another sheet
+  if (SCH && !schSymNodes.has(ref)) {
+    const targetSheet = SCH.sheets.find(s => s.syms.some(sy => sy.r === ref));
+    if (targetSheet && targetSheet.id !== state.sheetId) {
+      state.sheetId = targetSheet.id;
+      document.getElementById("sheetSelect").value = String(targetSheet.id);
+      renderSchematic();
+    }
+  }
+  const arr = schSymNodes.get(ref);
+  if (arr && arr.length) focusSchAt(arr[0].cx, arr[0].cy, 72);
+  updateHighlights();
+}
+
 function selectComponent(ref, source) {
   state.selectedRef = ref;
   state.selectedNet = null;
+  state.selectedPad = null;
   state.selectedRefsBatch = [];
   state.selectedFindingId = null;
+  const fp = fpByRef.get(ref);
+  state.probe = {
+    kind: "part",
+    title: ref,
+    sub: (fp && (fp.v || fp.l)) || "",
+    ref,
+    pcbPt: fp ? [fp.x, fp.y] : null,
+  };
   if (compComboCtrl) compComboCtrl.setValue(fpByRef.has(ref) ? ref : "");
   if (netComboCtrl) netComboCtrl.setValue("");
   renderFindingDetail();
@@ -1697,7 +1970,6 @@ function selectComponent(ref, source) {
       renderSchematic();
     }
   }
-  const fp = fpByRef.get(ref);
   if (fp) {
     if (fp.s === 0 && state.pcbMode === "bottom") applyPcbMode("top");
     if (fp.s === 1 && state.pcbMode === "top") applyPcbMode("bottom");
@@ -1710,12 +1982,22 @@ function selectComponent(ref, source) {
   updateHighlights();
 }
 
-function selectNet(net) {
+function selectNet(net, opts = {}) {
   if (!net) return;
   state.selectedNet = net;
   state.selectedRef = null;
+  state.selectedPad = null;
   state.selectedRefsBatch = [];
   state.selectedFindingId = null;
+  state.probe = {
+    kind: "net",
+    title: `Net: ${net}`,
+    net,
+    sub: opts.detail || "",
+    pcbPt: opts.pcbPt || null,
+    schPt: opts.schPt || null,
+    schSheet: opts.schSheet || null,
+  };
   if (compComboCtrl) compComboCtrl.setValue("");
   if (netComboCtrl) netComboCtrl.setValue(allNets.has(net) ? net : "");
   renderFindingDetail();
@@ -1724,6 +2006,8 @@ function selectNet(net) {
 
 function selectBatch(refs, nets = []) {
   state.selectedRef = null;
+  state.selectedPad = null;
+  state.probe = null;
   state.selectedNet = nets[0] || null;
   state.selectedRefsBatch = refs;
   state.selectedFindingId = null;
@@ -1739,6 +2023,8 @@ function jumpToPcbPoint(x, y, layer, net, refs) {
   if (layer && layer.includes("B.Cu")) applyPcbMode("bottom");
   else if (layer && layer.includes("F.Cu")) applyPcbMode("top");
   state.selectedNet = net || null;
+  state.selectedPad = null;
+  state.probe = null;
   state.selectedRefsBatch = refs || [];
   state.selectedRef = (refs && refs.length === 1) ? refs[0] : null;
   state.selectedFindingId = null;
@@ -1755,9 +2041,16 @@ function jumpToPcbPoint(x, y, layer, net, refs) {
 }
 
 function selectFinding(id, source) {
+  if (source === "pill" && state.selectedFindingId === id) {
+    clearSelection();
+    return;
+  }
   const f = state.findings.find(x => x.id === id);
   if (!f) return;
+  if (!state.findingAlerts) setFindingAlerts(true);
   state.selectedFindingId = id;
+  state.selectedPad = null;
+  state.probe = null;
   state.selectedRef = (f.refs && f.refs.length === 1) ? f.refs[0] : null;
   state.selectedRefsBatch = (f.refs && f.refs.length > 1) ? f.refs : [];
   state.selectedNet = (f.nets && f.nets.length) ? f.nets[0] : null;
@@ -1787,8 +2080,10 @@ function selectFinding(id, source) {
 }
 
 function clearSelection() {
-  state.selectedRef = null; state.selectedNet = null;
+  state.selectedRef = null; state.selectedNet = null; state.selectedPad = null;
+  state.probe = null;
   state.selectedRefsBatch = []; state.selectedFindingId = null;
+  if (state.pinMode) setPinMode(false);
   if (compComboCtrl) compComboCtrl.setValue("");
   if (netComboCtrl) netComboCtrl.setValue("");
   renderFindingDetail();
@@ -1901,14 +2196,24 @@ function hexToRgb01(hex) {
 
 // Ear-clipping triangulation for arbitrary simple 2D polygon (CCW in wx,wy)
 function triangulatePoly2D(pts) {
-  const n = pts.length;
+  const clean = [];
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    if (!clean.length || Math.hypot(p[0] - clean[clean.length - 1][0], p[1] - clean[clean.length - 1][1]) > 1e-4) {
+      clean.push(p);
+    }
+  }
+  if (clean.length >= 2 && Math.hypot(clean[clean.length - 1][0] - clean[0][0], clean[clean.length - 1][1] - clean[0][1]) <= 1e-4) {
+    clean.pop();
+  }
+  const n = clean.length;
   if (n < 3) return [];
   let area = 0;
   for (let i = 0; i < n; i++) {
-    const a = pts[i], b = pts[(i + 1) % n];
+    const a = clean[i], b = clean[(i + 1) % n];
     area += a[0] * b[1] - b[0] * a[1];
   }
-  const poly = area >= 0 ? pts.slice() : pts.slice().reverse();
+  const poly = area >= 0 ? clean.slice() : clean.slice().reverse();
   const idx = poly.map((_, i) => i);
   const tris = [];
   const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
@@ -1916,7 +2221,7 @@ function triangulatePoly2D(pts) {
     const c1 = cross(a, b, p), c2 = cross(b, c, p), c3 = cross(c, a, p);
     return c1 >= -1e-6 && c2 >= -1e-6 && c3 >= -1e-6;
   };
-  let guard = n * n + 10;
+  let guard = n * n + 20;
   while (idx.length > 3 && guard-- > 0) {
     let clipped = false;
     for (let i = 0; i < idx.length; i++) {
@@ -1924,7 +2229,13 @@ function triangulatePoly2D(pts) {
       const i1 = idx[i];
       const i2 = idx[(i + 1) % idx.length];
       const a = poly[i0], b = poly[i1], c = poly[i2];
-      if (cross(a, b, c) <= 1e-6) continue;
+      const cr = cross(a, b, c);
+      if (Math.abs(cr) <= 1e-6) {
+        idx.splice(i, 1);
+        clipped = true;
+        break;
+      }
+      if (cr < 0) continue;
       let anyInside = false;
       for (let j = 0; j < idx.length; j++) {
         const k = idx[j];
@@ -1940,7 +2251,14 @@ function triangulatePoly2D(pts) {
     }
     if (!clipped) break;
   }
-  if (idx.length === 3) tris.push([poly[idx[0]], poly[idx[1]], poly[idx[2]]]);
+  if (idx.length === 3) {
+    tris.push([poly[idx[0]], poly[idx[1]], poly[idx[2]]]);
+  } else if (idx.length > 3) {
+    // Safe fan fallback so board faces never leave a missing triangle
+    for (let i = 1; i < idx.length - 1; i++) {
+      tris.push([poly[idx[0]], poly[idx[i]], poly[idx[i + 1]]]);
+    }
+  }
   return tris;
 }
 
@@ -2274,7 +2592,10 @@ function buildBoardFaceCanvas(side) {
 
   // 5. Crisp Silkscreen (component outlines, arcs, logos, board graphics, refdes, board text)
   if (state.cam3d.showSilk) {
-    const silkCol = isDarkMask ? "rgba(244,247,251,0.94)" : "rgba(15,23,42,0.88)";
+    const customSilk = PCB.stackup && PCB.stackup.silk_hex && String(PCB.stackup.silk_color || "").toLowerCase() !== "white";
+    const silkCol = customSilk
+      ? PCB.stackup.silk_hex
+      : (isDarkMask ? "rgba(244,247,251,0.94)" : "rgba(15,23,42,0.88)");
     ctx.strokeStyle = silkCol;
     ctx.fillStyle = silkCol;
     ctx.lineCap = "round";
@@ -2571,9 +2892,11 @@ function rebuild3dScene() {
   });
 
   // 3. Detailed Component-Accurate 3D Geometry
-  const fObj = state.selectedFindingId ? state.findings.find(f => f.id === state.selectedFindingId) : null;
+  const fObj = (state.findingAlerts && state.selectedFindingId)
+    ? state.findings.find(f => f.id === state.selectedFindingId)
+    : null;
   const hlRefs = new Set([
-    ...(state.selectedRefsBatch || []),
+    ...((state.findingAlerts || !state.selectedFindingId) ? (state.selectedRefsBatch || []) : []),
     ...(fObj ? (fObj.refs || []) : []),
     ...(state.selectedRef ? [state.selectedRef] : []),
   ]);
@@ -2582,7 +2905,6 @@ function rebuild3dScene() {
     PCB.fps.forEach(fp => {
       const m = fp.m3d;
       if (!m || m.kind === "none" || m.h <= 0) return;
-      if (m.kind === "lens" && !state.cam3d.showLenses) return;
 
       const isTop = fp.s === 0;
       const dir = isTop ? 1 : -1;
@@ -2595,7 +2917,7 @@ function rebuild3dScene() {
       const bodyCol = [baseRgb[0], baseRgb[1], baseRgb[2], 1.0];
 
       r3d.pickBoxes.push({
-        ref: fp.r, cx: mcx, cy: mcy, z0: Math.min(zBase, zEnd), z1: Math.max(zBase, zEnd),
+        ref: fp.r, side: fp.s, cx: mcx, cy: mcy, z0: Math.min(zBase, zEnd), z1: Math.max(zBase, zEnd),
         r: Math.max(m.w, m.d) * 0.55, topZ: zEnd, isHl
       });
 
@@ -2658,7 +2980,52 @@ function rebuild3dScene() {
         const shroudCol = isHl ? [0.98, 0.80, 0.12, 1.0] : [0.93, 0.94, 0.92, 1.0];
         const slotCol = isHl ? [0.75, 0.58, 0.08, 1.0] : [0.16, 0.19, 0.24, 1.0];
 
-        if (m.orient === "ra") {
+        if (m.style === "pinheader") {
+          // Unshrouded pin header: black plastic base strip + tall gold square pins
+          const baseH = Math.min(2.54, m.h * 0.30);
+          const plasticCol = isHl ? [0.98, 0.80, 0.12, 1.0] : [0.14, 0.16, 0.19, 1.0];
+          addLocalBox(opaque, mcx, mcy, angRad, 0, 0, m.w, m.d, zBase, zBase + dir * baseH, plasticCol, 0.22);
+          fp.p.forEach(p => {
+            const [px, py] = toW(p[3], p[4]);
+            const pinW = 0.64;
+            addLocalBox(opaque, px, py, angRad, 0, 0, pinW, pinW, zBase, zEnd, goldCol, 0.95);
+            if (p[1] === 1) {
+              const zOpp = isTop ? (zBotSkin - 0.35) : (zTopSkin + 0.35);
+              addCyl(opaque, px, py, pinW * 0.8, pinW * 0.42, isTop ? zBotSkin : zTopSkin, zOpp, 10, tinCol, 0.92);
+            }
+          });
+        } else if (m.style === "circ") {
+          // Waterproof circular panel-mount connector (e.g. Chigori 3-pin/5-pin) matching SilkS diameter & STEP height
+          const rFlange = Math.min(m.w, m.d) * 0.50;
+          const rBarrel = rFlange * 0.84;
+          const rInner = rBarrel * 0.72;
+          const shellCol = isHl ? [0.98, 0.80, 0.12, 1.0] : [0.15, 0.17, 0.21, 1.0];
+          const ringCol = isHl ? [0.92, 0.72, 0.10, 1.0] : [0.26, 0.29, 0.34, 1.0];
+          const coreCol = isHl ? [0.68, 0.54, 0.08, 1.0] : [0.10, 0.12, 0.15, 1.0];
+          // Mounting flange flush inside silkscreen ring
+          addCyl(opaque, mcx, mcy, rFlange, rFlange * 0.98, zBase, zBase + dir * (m.h * 0.18), 28, shellCol, 0.26);
+          // Solid lower body + recessed upper mating shroud
+          addCyl(opaque, mcx, mcy, rBarrel, rBarrel, zBase + dir * (m.h * 0.18), zBase + dir * (m.h * 0.44), 28, shellCol, 0.28);
+          addTube(opaque, mcx, mcy, rBarrel, rInner, zBase + dir * (m.h * 0.44), zEnd, 28, shellCol, 0.30, coreCol);
+          // Ribbed bayonet/threaded collar rings
+          addTube(opaque, mcx, mcy, rBarrel * 1.06, rBarrel * 0.98, zBase + dir * (m.h * 0.48), zBase + dir * (m.h * 0.60), 28, ringCol, 0.34);
+          addTube(opaque, mcx, mcy, rBarrel * 1.06, rBarrel * 0.98, zBase + dir * (m.h * 0.68), zBase + dir * (m.h * 0.80), 28, ringCol, 0.34);
+          // Gold contacts (solid protruding male pins vs recessed female sockets)
+          const isMale = m.gender === "m";
+          fp.p.forEach(p => {
+            const [px, py] = toW(p[3], p[4]);
+            const pinR = Math.max(0.32, Math.min(0.85, (p[8] || 1.2) * 0.46));
+            if (isMale) {
+              addCyl(opaque, px, py, pinR, pinR * 0.82, zBase + dir * (m.h * 0.42), zBase + dir * (m.h * 0.88), 12, goldCol, 0.95);
+            } else {
+              addTube(opaque, px, py, pinR * 1.15, pinR * 0.55, zBase + dir * (m.h * 0.42), zBase + dir * (m.h * 0.78), 12, goldCol, 0.92, coreCol);
+            }
+            if (p[1] === 1) {
+              const zOpp = isTop ? (zBotSkin - 0.35) : (zTopSkin + 0.35);
+              addCyl(opaque, px, py, pinR * 0.95, pinR * 0.45, isTop ? zBotSkin : zTopSkin, zOpp, 10, tinCol, 0.92);
+            }
+          });
+        } else if (m.orient === "ra") {
           // Right-Angle (Side-Entry) shrouded header (e.g. JST S4B-XH-A):
           // +u points straight out the open mating face toward the board edge; -u is the rear pin bay
           const mdir = m.mdir || [0, 1];
@@ -2742,6 +3109,59 @@ function rebuild3dScene() {
             }
           });
         }
+      } else if (m.kind === "ecap") {
+        // SMD Aluminum Electrolytic Can: black square base + tall brushed aluminum cylinder + polarity stripe
+        const baseH = Math.min(0.85, m.h * 0.15);
+        const rCan = Math.min(m.w, m.d) * 0.46;
+        const baseCol = isHl ? [0.88, 0.68, 0.10, 1.0] : [0.14, 0.16, 0.19, 1.0];
+        const canCol = isHl ? [0.98, 0.82, 0.18, 1.0] : [0.82, 0.85, 0.89, 1.0];
+        const markCol = isHl ? [0.70, 0.52, 0.05, 1.0] : [0.14, 0.18, 0.26, 1.0];
+        addLocalBox(opaque, mcx, mcy, angRad, 0, 0, m.w * 0.98, m.d * 0.98, zBase, zBase + dir * baseH, baseCol, 0.2);
+        addCyl(opaque, mcx, mcy, rCan, rCan * 0.97, zBase + dir * baseH, zEnd, 24, canCol, 0.92);
+        addLocalBox(opaque, mcx, mcy, angRad, -rCan * 0.45, 0, rCan * 0.55, rCan * 1.25, zEnd - dir * 0.04, zEnd + dir * 0.04, markCol, 0.25);
+      } else if (m.kind === "ind") {
+        // Shielded Power Inductor: dark molded ferrite body with beveled top + side wrap terminals
+        const lowH = m.h * 0.84;
+        const indCol = isHl ? [0.98, 0.80, 0.12, 1.0] : [0.24, 0.27, 0.31, 1.0];
+        const topCol = isHl ? [1.0, 0.86, 0.22, 1.0] : [0.29, 0.32, 0.37, 1.0];
+        addLocalBox(opaque, mcx, mcy, angRad, 0, 0, m.w * 0.96, m.d * 0.96, zBase + dir * 0.12, zBase + dir * lowH, indCol, 0.26);
+        addLocalBox(opaque, mcx, mcy, angRad, 0, 0, m.w * 0.88, m.d * 0.88, zBase + dir * lowH, zEnd, topCol, 0.32);
+        const horiz = m.w >= m.d;
+        const tLen = Math.min(1.4, (horiz ? m.w : m.d) * 0.18);
+        if (horiz) {
+          addLocalBox(opaque, mcx, mcy, angRad, -(m.w - tLen) * 0.49, 0, tLen, m.d * 0.60, zBase, zBase + dir * (m.h * 0.42), tinCol, 0.92);
+          addLocalBox(opaque, mcx, mcy, angRad, (m.w - tLen) * 0.49, 0, tLen, m.d * 0.60, zBase, zBase + dir * (m.h * 0.42), tinCol, 0.92);
+        } else {
+          addLocalBox(opaque, mcx, mcy, angRad, 0, -(m.d - tLen) * 0.49, m.w * 0.60, tLen, zBase, zBase + dir * (m.h * 0.42), tinCol, 0.92);
+          addLocalBox(opaque, mcx, mcy, angRad, 0, (m.d - tLen) * 0.49, m.w * 0.60, tLen, zBase, zBase + dir * (m.h * 0.42), tinCol, 0.92);
+        }
+      } else if (m.kind === "sw") {
+        // SMD Tactile Switch: dark base + silver metallic retaining cover + round black actuator button
+        const frameH = m.h * 0.62;
+        const baseCol = isHl ? [0.90, 0.72, 0.12, 1.0] : [0.16, 0.18, 0.22, 1.0];
+        const coverCol = isHl ? [0.98, 0.82, 0.18, 1.0] : [0.80, 0.84, 0.89, 1.0];
+        addLocalBox(opaque, mcx, mcy, angRad, 0, 0, m.w * 0.92, m.d * 0.92, zBase, zBase + dir * (frameH * 0.75), baseCol, 0.22);
+        addLocalBox(opaque, mcx, mcy, angRad, 0, 0, m.w * 0.96, m.d * 0.96, zBase + dir * (frameH * 0.75), zBase + dir * frameH, coverCol, 0.88);
+        addCyl(opaque, mcx, mcy, Math.min(m.w, m.d) * 0.28, Math.min(m.w, m.d) * 0.26, zBase + dir * frameH, zEnd, 18, baseCol, 0.3);
+      } else if (m.kind === "relay") {
+        // Sealed Signal Relay: ivory/off-white rectangular block + laser band + SMD/TH leads
+        const relCol = isHl ? [0.98, 0.80, 0.12, 1.0] : [0.90, 0.91, 0.89, 1.0];
+        const bandCol = isHl ? [0.82, 0.62, 0.08, 1.0] : [0.32, 0.36, 0.44, 1.0];
+        addLocalBox(opaque, mcx, mcy, angRad, 0, 0, m.w * 0.96, m.d * 0.96, zBase + dir * 0.2, zEnd, relCol, 0.28);
+        addLocalBox(opaque, mcx, mcy, angRad, 0, m.d * 0.34, m.w * 0.90, m.d * 0.12, zEnd - dir * 0.04, zEnd + dir * 0.03, bandCol, 0.25);
+        fp.p.forEach(p => {
+          const [px, py] = toW(p[3], p[4]);
+          addLocalBox(opaque, px, py, angRad, 0, 0, 0.6, 0.6, zBase, zBase + dir * 0.45, tinCol, 0.92);
+        });
+      } else if (m.kind === "fuse") {
+        // Radial PTC Polyfuse disc standing on two through-hole wire leads
+        const legH = Math.min(2.2, m.h * 0.24);
+        const discCol = isHl ? [0.98, 0.80, 0.12, 1.0] : [0.85, 0.52, 0.12, 1.0];
+        addLocalBox(opaque, mcx, mcy, angRad, 0, 0, m.w * 0.94, m.d * 0.78, zBase + dir * legH, zEnd, discCol, 0.36);
+        fp.p.forEach(p => {
+          const [px, py] = toW(p[3], p[4]);
+          addCyl(opaque, px, py, 0.42, 0.42, zBase, zBase + dir * (legH + 0.4), 10, tinCol, 0.92);
+        });
       } else if (m.kind === "cyl") {
         // Hollow metallic SMT standoff / threaded spacer with solder flange & dark inner bore
         const rOuter = Math.min(m.w, m.d) * 0.5;
@@ -2953,20 +3373,44 @@ function draw3d() {
     }
   }
 
-  // Update floating 3D selection callout labels
+  // Update floating 3D selection callout labels (cull far-side labels behind opaque board)
   if (labels3dEl) {
     labels3dEl.innerHTML = "";
+    const zFacing = rot3[8]; // rotated +Z component toward camera
+    let shownLabels = 0;
     r3d.pickBoxes.forEach(b => {
-      if (!b.isHl) return;
+      if (!b.isHl || shownLabels >= 12) return;
+      if (state.cam3d.explode === 0) {
+        const faceDot = b.side === 0 ? zFacing : -zFacing;
+        if (faceDot < -0.15) return;
+      }
       const p = project3dPoint(b.cx, b.cy, b.topZ, mvp, rect.width, rect.height);
       if (!p || p.ndcZ < -1 || p.ndcZ > 1) return;
       const tag = document.createElement("div");
       tag.className = "label3d-tag";
       tag.style.left = `${p.sx.toFixed(1)}px`;
       tag.style.top = `${p.sy.toFixed(1)}px`;
-      tag.textContent = b.ref;
+      if (state.selectedPad && state.selectedPad.ref === b.ref) {
+        tag.textContent = `${b.ref}.${state.selectedPad.pad || "?"}${state.selectedPad.net ? " • " + state.selectedPad.net : ""}`;
+      } else if (state.selectedRef === b.ref && fpByRef.has(b.ref) && fpByRef.get(b.ref).v) {
+        tag.textContent = `${b.ref} • ${fpByRef.get(b.ref).v}`;
+      } else {
+        tag.textContent = b.ref;
+      }
       labels3dEl.appendChild(tag);
+      shownLabels++;
     });
+    if (state.selectedNet && !state.selectedRef) {
+      const nTag = document.createElement("div");
+      nTag.className = "label3d-tag";
+      nTag.style.left = "50%";
+      nTag.style.top = "36px";
+      nTag.style.transform = "translate(-50%, 0)";
+      nTag.style.borderColor = "#38bdf8";
+      nTag.style.color = "#38bdf8";
+      nTag.textContent = `Net: ${state.selectedNet}`;
+      labels3dEl.appendChild(nTag);
+    }
   }
 }
 
@@ -3292,10 +3736,7 @@ function renderFindingDetail() {
 }
 
 function openAddNoteModal(x, y) {
-  state.pinMode = false;
-  document.getElementById("btnAddPin").classList.remove("active");
-  pcbSvg.classList.remove("pin-mode");
-  updatePcbHud();
+  setPinMode(false);
 
   const mb = document.getElementById("modalBackdrop");
   const box = document.getElementById("modalBox");
@@ -3478,9 +3919,11 @@ function toggleFullscreen(target) {
   syncFullButtons();
   renderFindingDetail();
   if (state.tab === "view3d") requestAnimationFrame(draw3d);
+  else requestAnimationFrame(updateCallouts);
 }
 
 function switchTab(id, layout = null, keepFullscreen = false) {
+  if (state.pinMode) setPinMode(false);
   if (!keepFullscreen && state.fullscreenTarget) {
     state.fullscreenTarget = null;
     document.body.classList.remove("fullscreen-view");
@@ -3499,6 +3942,7 @@ function switchTab(id, layout = null, keepFullscreen = false) {
   document.getElementById("reviewFooter").classList.toggle("hidden", !(id === "viewSplit" || id === "view3d"));
   renderFindingDetail();
   if (id === "view3d") requestAnimationFrame(draw3d);
+  else requestAnimationFrame(updateCallouts);
 }
 
 // Wire everything
@@ -3517,6 +3961,14 @@ syncFullButtons();
 
 attachPanZoom(schSvg, () => state.schView, v => { state.schView = v; applyViewBox(schSvg, v); }, 25, 600);
 attachPanZoom(pcbSvg, () => state.pcbView, v => { state.pcbView = v; applyViewBox(pcbSvg, v); }, 8, 400);
+schSvg.addEventListener("click", () => {
+  if (schSvg.dataset.justDragged === "1") { schSvg.dataset.justDragged = ""; return; }
+  clearSelection();
+});
+window.addEventListener("resize", () => {
+  updateCallouts();
+  if (state.tab === "view3d") draw3d();
+});
 
 document.querySelectorAll("#mainTabs button").forEach(b =>
   b.addEventListener("click", () => switchTab(b.dataset.tab, b.dataset.layout || null))
@@ -3546,21 +3998,57 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
     const mb = document.getElementById("modalBackdrop");
     if (mb && !mb.classList.contains("hidden")) { mb.classList.add("hidden"); return; }
-    if (state.fullscreenTarget) toggleFullscreen(state.fullscreenTarget);
+    if (state.pinMode) { setPinMode(false); return; }
+    if (state.fullscreenTarget) { toggleFullscreen(state.fullscreenTarget); return; }
+    if (state.selectedFindingId || state.selectedRef || state.selectedNet || state.selectedPad || state.selectedRefsBatch.length) {
+      clearSelection();
+    }
   }
 });
 
+function setPinMode(on) {
+  state.pinMode = Boolean(on);
+  const btn = document.getElementById("btnAddPin");
+  if (btn) {
+    btn.classList.toggle("active", state.pinMode);
+    btn.textContent = state.pinMode ? "✕ Cancel Pin" : "+ Pin Note";
+  }
+  pcbSvg.classList.toggle("pin-mode", state.pinMode);
+  updatePcbHud();
+}
+
+function setFindingAlerts(on) {
+  state.findingAlerts = Boolean(on);
+  const btn = document.getElementById("btnFindingAlerts");
+  if (btn) {
+    btn.classList.toggle("active", state.findingAlerts);
+    btn.textContent = state.findingAlerts ? "Alerts: On" : "Alerts: Off";
+  }
+  if (!state.findingAlerts && state.selectedFindingId) {
+    state.selectedFindingId = null;
+    state.selectedRefsBatch = [];
+    renderFindingDetail();
+  }
+  applyPcbLayers();
+  updateHighlights();
+}
+
+document.getElementById("chkPulse").addEventListener("change", e => {
+  state.pulseOn = e.target.checked;
+  document.body.classList.toggle("no-pulse", !state.pulseOn);
+  updateHighlights();
+});
+document.getElementById("btnFindingAlerts").addEventListener("click", () => {
+  setFindingAlerts(!state.findingAlerts);
+});
 document.getElementById("btnExportMd").addEventListener("click", exportMarkdown);
 document.getElementById("btnExportToml").addEventListener("click", exportToml);
 document.getElementById("btnToggleFindings").addEventListener("click", e => {
   const h = document.getElementById("findingsDrawer").classList.toggle("hidden");
   e.target.textContent = h ? "Show Findings ▴" : "Hide Findings ▾";
 });
-document.getElementById("btnAddPin").addEventListener("click", e => {
-  state.pinMode = !state.pinMode;
-  e.target.classList.toggle("active", state.pinMode);
-  pcbSvg.classList.toggle("pin-mode", state.pinMode);
-  updatePcbHud();
+document.getElementById("btnAddPin").addEventListener("click", () => {
+  setPinMode(!state.pinMode);
 });
 document.getElementById("modalBackdrop").addEventListener("click", e => {
   if (e.target.id === "modalBackdrop") e.target.classList.add("hidden");
@@ -3597,6 +4085,7 @@ canvas3d.addEventListener("pointerup", e => {
   if (drag3d && !moved3d && e.button === 0 && typeof pick3dComponent === "function") {
     const hit = pick3dComponent(e.clientX, e.clientY);
     if (hit) selectComponent(hit, "3d");
+    else clearSelection();
   }
   drag3d = false;
 });
@@ -3614,7 +4103,6 @@ document.getElementById("rngExplode").addEventListener("input", e => {
   draw3d();
 });
 document.getElementById("chk3dParts").addEventListener("change", e => { state.cam3d.showParts = e.target.checked; mark3dDirty(false); draw3d(); });
-document.getElementById("chk3dLenses").addEventListener("change", e => { state.cam3d.showLenses = e.target.checked; mark3dDirty(false); draw3d(); });
 document.getElementById("chk3dTracks").addEventListener("change", e => { state.cam3d.showTracks = e.target.checked; mark3dDirty(true); draw3d(); });
 document.getElementById("chk3dSilk").addEventListener("change", e => { state.cam3d.showSilk = e.target.checked; mark3dDirty(true); draw3d(); });
 document.getElementById("btn3dPanMode").addEventListener("click", e => {

@@ -284,3 +284,129 @@ def test_spice_multisheet_freshness_flow_layers_and_3d_bounds(tmp_path: Path):
     assert "btnSchFull" in html
     assert "rotate3dTrackball" in html
     assert "gstatic.com" not in html
+
+
+def test_kicad10_string_nets_multilayer_zones_and_3d_packages(tmp_path: Path):
+    """KiCad 10 omits top-level (net id name) tables and stores net names inline as strings."""
+    from kicad_review.pcb import parse_pcb
+
+    pcb_path = tmp_path / "k10_board.kicad_pcb"
+    pcb_path.write_text(
+        """(kicad_pcb (version 20260206) (generator "pcbnew") (generator_version "10.0")
+  (general (thickness 2.0))
+  (layers
+    (0 "F.Cu" signal "L1")
+    (4 "In1.Cu" power "L2")
+    (6 "In2.Cu" power "L3")
+    (2 "B.Cu" signal "L4")
+  )
+  (setup
+    (stackup
+      (layer "F.SilkS" (type "Top Silk Screen") (color "Yellow"))
+      (layer "F.Mask" (type "Top Solder Mask") (color "Black") (thickness 0.02))
+      (layer "F.Cu" (type "copper") (thickness 0.07))
+      (layer "dielectric 1" (type "core") (material "FR4") (thickness 1.82))
+      (layer "B.Cu" (type "copper") (thickness 0.07))
+      (layer "B.Mask" (type "Bottom Solder Mask") (color "Black") (thickness 0.02))
+      (copper_finish "Immersion gold")
+    )
+  )
+  (gr_rect (start 0 0) (end 50 30) (layer "Edge.Cuts"))
+  (segment (start 5 5) (end 20 5) (width 0.4) (layer "F.Cu") (net "/Charger/VBAT"))
+  (segment (start 5 10) (end 20 10) (width 0.25) (layer "B.Cu") (net "/SheetA/EN"))
+  (segment (start 5 15) (end 20 15) (width 0.25) (layer "B.Cu") (net "/SheetB/EN"))
+  (via (at 20 5) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net "/Charger/VBAT"))
+  (zone (net "GND") (layers "F.Cu" "In1.Cu")
+    (filled_polygon (layer "F.Cu") (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10)))
+    (filled_polygon (layer "In1.Cu") (pts (xy 0 0) (xy 50 0) (xy 50 30) (xy 0 30)))
+  )
+  (footprint "Connector:Tag-Connect_TC2030-IDC-FP_2x03_P1.27mm_Vertical" (layer "F.Cu") (at 10 20 0)
+    (property "Reference" "J1" (at 0 -2 0) (layer "F.SilkS"))
+    (property "Value" "TC2030" (at 0 2 0) (layer "F.Fab"))
+    (pad "1" smd circle (at 0 0) (size 0.8 0.8) (layers "F.Cu" "F.Mask") (net "/Charger/VBAT"))
+  )
+  (footprint "Passives:CAPAE660X600N" (layer "F.Cu") (at 30 15 0)
+    (property "Reference" "C1" (at 0 -4 0) (layer "F.SilkS"))
+    (property "Value" "47uF" (at 0 4 0) (layer "F.Fab"))
+    (fp_rect (start -3.3 -3.3) (end 3.3 3.3) (layer "F.Fab"))
+    (pad "1" smd rect (at -2.5 0) (size 2.0 1.6) (layers "F.Cu") (net "/Charger/VBAT"))
+    (pad "2" smd rect (at 2.5 0) (size 2.0 1.6) (layers "F.Cu") (net "GND"))
+  )
+  (footprint "Connector:PinHeader_1x02_P2.54mm_Vertical" (layer "F.Cu") (at 42 15 0)
+    (property "Reference" "J2" (at 0 -3 0) (layer "F.SilkS"))
+    (property "Value" "Conn_01x02" (at 0 3 0) (layer "F.Fab"))
+    (pad "1" thru_hole rect (at 0 0) (size 1.7 1.7) (drill 1.0) (layers "*.Cu") (net "GND"))
+  )
+  (footprint "Chigori:22003625-02_3pinF" (layer "B.Cu") (at 25 15 0)
+    (property "Reference" "J12" (at 0 -11 0) (layer "B.SilkS"))
+    (property "Value" "3pinF" (at 0 11 0) (layer "B.Fab"))
+    (fp_circle (center 0 0) (end 10 0) (layer "B.SilkS"))
+    (pad "1" thru_hole circle (at -2.4 1.3) (size 3 3) (drill 1.8) (layers "*.Cu") (net "GND"))
+    (pad "2" thru_hole circle (at 2.4 1.3) (size 3 3) (drill 1.8) (layers "*.Cu") (net "/Charger/VBAT"))
+    (model "${KIPRJMOD}/chigori_test.stp" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))
+  )
+)
+""",
+        encoding="utf-8",
+    )
+    (tmp_path / "chigori_test.stp").write_text(
+        """ISO-10303-21;
+DATA;
+#1 = (CONVERSION_BASED_UNIT('INCH', #2) LENGTH_UNIT());
+#10 = CARTESIAN_POINT('', (-0.4, -0.4, -0.15));
+#11 = CARTESIAN_POINT('', (0.4, -0.4, -0.15));
+#12 = CARTESIAN_POINT('', (0.4, 0.4, 0.70866));
+#13 = CARTESIAN_POINT('', (-0.4, 0.4, 0.70866));
+#20 = VERTEX_POINT('', #10);
+#21 = VERTEX_POINT('', #11);
+#22 = VERTEX_POINT('', #12);
+#23 = VERTEX_POINT('', #13);
+ENDSEC;
+END-ISO-10303-21;
+""",
+        encoding="utf-8",
+    )
+
+    pcb = parse_pcb(pcb_path)
+    assert len(pcb["layers"]) == 4
+    assert pcb["stackup"]["silk_color"] == "Yellow"
+    assert pcb["stackup"]["silk_hex"] == "#f5d042"
+
+    # Unique single-sheet net shortens cleanly; colliding sheet nets stay disambiguated
+    track_nets = [t[1] for t in pcb["tracks"]]
+    assert "VBAT" in track_nets
+    assert "/SheetA/EN" in track_nets
+    assert "/SheetB/EN" in track_nets
+    assert pcb["vias"][0][0] == "VBAT"
+
+    # Multi-layer zone produces polygons on both F.Cu (0) and In1.Cu (1)
+    zone_layers = {z[0] for z in pcb["zones"]}
+    assert zone_layers == {0, 1}
+    assert all(z[1] == "GND" for z in pcb["zones"])
+
+    # 3D package heuristics, SilkS fallback, STEP height extraction & deduplicated closed outline ring
+    assert len(pcb["outline"]) == 4
+    by_ref = {fp["r"]: fp for fp in pcb["fps"]}
+    assert by_ref["J1"]["m3d"]["kind"] == "none"
+    assert by_ref["C1"]["m3d"]["kind"] == "ecap"
+    assert by_ref["C1"]["m3d"]["h"] == 6.0
+    assert by_ref["J2"]["m3d"]["style"] == "pinheader"
+    assert by_ref["J12"]["m3d"]["style"] == "circ"
+    assert by_ref["J12"]["m3d"]["w"] == 20.0
+    assert by_ref["J12"]["m3d"]["cx"] == 25.0
+    assert by_ref["J12"]["m3d"]["cy"] == 15.0
+    assert pytest.approx(by_ref["J12"]["m3d"]["h"], abs=0.1) == 18.0
+
+    # Silkscreen vs title-block revision mismatch check (ignores rail names like 3V3 / 12V)
+    from kicad_review.checks import run_prefab_checks
+
+    pcb["rev"] = "1.1"
+    pcb["texts"] = [[0, "3V3", 10.0, 10.0, 0, 1.0], [0, "12V", 12.0, 10.0, 0, 1.0], [0, "BOARD V1.4", 25.0, 20.0, 0, 1.2]]
+    findings = run_prefab_checks(pcb, None)
+    rev_findings = [f for f in findings if "Revision mismatch" in f["title"]]
+    assert len(rev_findings) == 1
+    assert rev_findings[0]["x"] == 25.0 and rev_findings[0]["y"] == 20.0
+
+    pcb["rev"] = "1.4"
+    assert not [f for f in run_prefab_checks(pcb, None) if "Revision mismatch" in f["title"]]
+

@@ -3,7 +3,23 @@
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
+
+_SILK_REV_RE = re.compile(
+    r"(?<![A-Za-z0-9])(?:(?:rev\.?\s*|v)(\d+(?:\.\d+)+)|rev\.?\s+([A-Z]|\d+))(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
+
+
+def _norm_rev(s: str) -> str:
+    v = re.sub(r"^(?:rev\.?|v)\s*", "", s.strip(), flags=re.IGNORECASE).upper()
+    if re.fullmatch(r"\d+(?:\.\d+)+", v):
+        parts = v.split(".")
+        while len(parts) > 2 and parts[-1] == "0":
+            parts.pop()
+        return ".".join(parts)
+    return v
 
 
 def _point_in_poly(x: float, y: float, flat: list[float]) -> bool:
@@ -231,6 +247,43 @@ def run_prefab_checks(
                 y=first["y"],
                 side="top" if first["s"] == 0 else "bottom",
             )
+
+        # 7. Silkscreen revision text disagrees with PCB title-block revision
+        pcb_rev = str(pcb.get("rev") or "").strip()
+        pcb_rev_norm = _norm_rev(pcb_rev) if pcb_rev else ""
+        for gt in pcb.get("texts", []):
+            side, txt, gx, gy = gt[0], str(gt[1]), float(gt[2]), float(gt[3])
+            m = _SILK_REV_RE.search(txt)
+            if not m:
+                continue
+            silk_rev = (m.group(1) or m.group(2) or "").strip()
+            silk_rev_norm = _norm_rev(silk_rev)
+            if not silk_rev_norm:
+                continue
+            if not pcb_rev_norm:
+                _add(
+                    "Documentation",
+                    "low",
+                    f"PCB title-block revision blank (silkscreen says {m.group(0).strip()})",
+                    f"Board silkscreen text '{txt.strip()}' shows revision '{m.group(0).strip()}', but the KiCad PCB title block revision is empty.",
+                    "Set the board title-block revision (or ${REVISION} project text variable) to match the silkscreen.",
+                    x=gx,
+                    y=gy,
+                    side="top" if side == 0 else "bottom",
+                )
+                break
+            if silk_rev_norm != pcb_rev_norm:
+                _add(
+                    "Documentation",
+                    "med",
+                    f"Revision mismatch: title block Rev {pcb_rev} vs silkscreen {m.group(0).strip()}",
+                    f"KiCad PCB title block specifies revision '{pcb_rev}', but board silkscreen text '{txt.strip()}' says '{m.group(0).strip()}'. Fab drawings, BOM exports, and physical silkscreen will disagree.",
+                    "Update the PCB title block (or ${REVISION} text variable) and silkscreen so both report the same revision.",
+                    x=gx,
+                    y=gy,
+                    side="top" if side == 0 else "bottom",
+                )
+                break
 
     # 7. Template placeholder text boxes on schematic sheets
     if sch:

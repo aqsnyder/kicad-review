@@ -33,6 +33,15 @@ _MASK_COLORS = {
     "purple": "#3b1d5a",
 }
 
+_SILK_COLORS = {
+    "white": "#f4f7fb",
+    "yellow": "#f5d042",
+    "black": "#111827",
+    "blue": "#60a5fa",
+    "green": "#4ade80",
+    "red": "#f87171",
+}
+
 
 def _expand_vars(text: str, vars_map: dict[str, str]) -> str:
     return _VAR_RE.sub(lambda m: vars_map.get(m.group(1), m.group(0)), text)
@@ -45,18 +54,101 @@ def _strip_net_prefix(name: str) -> str:
     return name
 
 
+_STEP_CP_RE = re.compile(
+    r"#(\d+)\s*=\s*CARTESIAN_POINT\s*\([^,]*,\s*\(\s*([-0-9.eE+]+)\s*,\s*([-0-9.eE+]+)\s*,\s*([-0-9.eE+]+)\s*\)"
+)
+_STEP_VP_RE = re.compile(r"VERTEX_POINT\s*\([^,]*,\s*#(\d+)\s*\)")
+
+
+def _step_model_dims_mm(
+    step_path: Path,
+    rot: tuple[float, float, float],
+    off: tuple[float, float, float],
+    cache: dict[Path, list[tuple[float, float, float]] | None],
+) -> tuple[float, float, float] | None:
+    """Extract real (w, d, h_above_board) in mm from a local ISO-10303-21 STEP file's VERTEX_POINTs."""
+    key = step_path.resolve()
+    if key not in cache:
+        try:
+            if not key.is_file() or key.stat().st_size > 12 * 1024 * 1024:
+                cache[key] = None
+            else:
+                txt = key.read_text(encoding="utf-8", errors="replace")
+                scale = 25.4 if "CONVERSION_BASED_UNIT('INCH'" in txt.upper() else 1.0
+                cps = {
+                    int(m.group(1)): (
+                        float(m.group(2)) * scale,
+                        float(m.group(3)) * scale,
+                        float(m.group(4)) * scale,
+                    )
+                    for m in _STEP_CP_RE.finditer(txt)
+                }
+                vids = {int(m.group(1)) for m in _STEP_VP_RE.finditer(txt)}
+                pts = [cps[i] for i in vids if i in cps]
+                cache[key] = pts if len(pts) >= 4 else None
+        except OSError:
+            cache[key] = None
+
+    pts = cache.get(key)
+    if not pts:
+        return None
+
+    rx, ry, rz = (math.radians(a) for a in rot)
+    cx, sx = math.cos(rx), math.sin(rx)
+    cy, sy = math.cos(ry), math.sin(ry)
+    cz, sz = math.cos(rz), math.sin(rz)
+    ox, oy, oz = off
+
+    min_x = min_y = min_z = 1e9
+    max_x = max_y = max_z = -1e9
+    for x, y, z in pts:
+        if rx:
+            y, z = y * cx - z * sx, y * sx + z * cx
+        if ry:
+            x, z = x * cy + z * sy, -x * sy + z * cy
+        if rz:
+            x, y = x * cz - y * sz, x * sz + y * cz
+        x += ox
+        y += oy
+        z += oz
+        if x < min_x: min_x = x
+        if x > max_x: max_x = x
+        if y < min_y: min_y = y
+        if y > max_y: max_y = y
+        if z < min_z: min_z = z
+        if z > max_z: max_z = z
+
+    w = max_x - min_x
+    d = max_y - min_y
+    # For through-hole parts with solder tails protruding below z=0, take the main body height above board
+    h_above = max(max_z, -min_z) if (min_z < -0.5 and max_z > 0.5) else (max_z - min_z)
+    return (w, d, h_above)
+
+
 def _estimate_3d_part(ref: str, lib: str, val: str, pads: list[Any], bw: float, bh: float) -> dict[str, Any]:
     """Estimate realistic 3D package height, shape, and color for procedural 3D view."""
     lu = f"{lib} {val}".lower()
     r = ref.upper()
-    if r.startswith(("TP", "FID", "LOGO", "H")):
+    if r.startswith(("TP", "FID", "LOGO", "H")) or any(
+        k in lu for k in ("tag-connect", "tc2030", "solderwire", "solderjumper", "testpoint", "fiducial", "mountinghole")
+    ):
         return {"h": 0.0, "kind": "none", "col": "#d4af37"}
     if r.startswith("U") and all(p[1] == 2 for p in pads):
         # Optical lens or purely mechanical NPTH assembly
         return {"h": 6.4, "kind": "lens", "col": "#bae6fd"}
     if r.startswith("MP") or "smsi" in lu or "standoff" in lu or "nut" in lu:
         return {"h": 1.6, "kind": "cyl", "col": "#cbd5e1"}
-    if r.startswith("J") or "xh" in lu or "jst" in lu or "conn" in lu or "header" in lu or "usb" in lu:
+    if r.startswith("K") or "relay" in lu:
+        return {"h": 5.6, "kind": "relay", "col": "#e5e7eb"}
+    if (r.startswith(("SW", "S")) and not r.startswith("SH")) or any(k in lu for k in ("tl3305", "tact", "switch", "pushbutton")):
+        return {"h": 1.8, "kind": "sw", "col": "#cbd5e1"}
+    if r.startswith("FB") or ("ferrite" in lu and max(bw, bh) <= 3.5):
+        return {"h": 0.85, "kind": "res", "col": "#2b303a"}
+    if r.startswith("F") and not r.startswith(("FB", "FID")):
+        if any(k in lu for k in ("caprr", "radial", "ahef", "ptc", "polyfuse")):
+            return {"h": rd(max(6.0, min(12.5, max(bw, bh) * 0.72)), 2), "kind": "fuse", "col": "#d97706"}
+        return {"h": 1.1, "kind": "res", "col": "#cbd5e1"}
+    if r.startswith("J") or "xh" in lu or "jst" in lu or "conn" in lu or "header" in lu or "usb" in lu or "chigori" in lu:
         return {"h": 6.1 if "xh" in lu else 5.2, "kind": "conn", "col": "#f1f5f9"}
     if r.startswith("D") and ("led" in lu or "sfh" in lu or "oslon" in lu):
         return {"h": 2.4, "kind": "led", "col": "#e2e8f0"}
@@ -64,14 +156,22 @@ def _estimate_3d_part(ref: str, lib: str, val: str, pads: list[Any], bw: float, 
         return {"h": 1.1, "kind": "ic", "col": "#272b33"}
     if r.startswith(("IC", "U")) or "sot-" in lu or "soic" in lu or "tssop" in lu or "nud" in lu:
         return {"h": 1.2, "kind": "ic", "col": "#252932"}
-    if r.startswith(("CR", "D")) or "sod-" in lu or "sma" in lu:
-        return {"h": 1.15, "kind": "diode", "col": "#262a33"}
+    if r.startswith(("CR", "D")) or "sod-" in lu or "sma" in lu or "smb" in lu or "smc" in lu or "diom" in lu:
+        return {"h": 2.2 if max(bw, bh) >= 5.0 else 1.15, "kind": "diode", "col": "#262a33"}
     if r.startswith("C"):
+        if any(k in lu for k in ("capae", "electrolytic", "cp_elec", "cp_radial")) or (
+            max(bw, bh) >= 5.0 and abs(bw - bh) <= 0.8
+        ):
+            m_h = re.search(r"capae\d+x(\d{3,4})", lu)
+            ecap_h = rd(int(m_h.group(1)) / 100.0, 2) if m_h else rd(max(4.5, min(10.5, min(bw, bh) * 0.92)), 2)
+            return {"h": max(3.5, min(14.0, ecap_h)), "kind": "ecap", "col": "#cbd5e1"}
         return {"h": 0.85 if max(bw, bh) < 2.2 else 1.3, "kind": "cap", "col": "#b4834c"}
     if r.startswith(("R", "RT")):
-        return {"h": 0.65 if max(bw, bh) < 2.2 else 0.75, "kind": "res", "col": "#1f242c"}
+        return {"h": 0.65 if max(bw, bh) < 2.2 else (1.5 if max(bw, bh) >= 5.0 else 0.75), "kind": "res", "col": "#1f242c"}
     if r.startswith("L"):
-        return {"h": 2.0, "kind": "ic", "col": "#333942"}
+        if max(bw, bh) <= 2.2:
+            return {"h": 0.85, "kind": "res", "col": "#2b303a"}
+        return {"h": rd(max(2.0, min(7.0, min(bw, bh) * 0.52)), 2), "kind": "ind", "col": "#383e48"}
     return {"h": 1.0, "kind": "box", "col": "#3b4252"}
 
 
@@ -111,7 +211,14 @@ def _build_outline_polygon(edges: list[list[Any]]) -> list[list[int | float]]:
         chain.extend(pts[1:])
 
     simp = dp_simplify(chain, eps=0.015)
-    return [[rd(x, 2), rd(y, 2)] for x, y in simp]
+    # Remove duplicate consecutive vertices and redundant closing vertex so triangulation stays clean
+    clean: list[tuple[float, float]] = []
+    for pt in simp:
+        if not clean or math.hypot(pt[0] - clean[-1][0], pt[1] - clean[-1][1]) > 1e-3:
+            clean.append(pt)
+    if len(clean) >= 2 and math.hypot(clean[-1][0] - clean[0][0], clean[-1][1] - clean[0][1]) <= 1e-3:
+        clean.pop()
+    return [[rd(x, 2), rd(y, 2)] for x, y in clean]
 
 
 def parse_pcb(
@@ -213,22 +320,73 @@ def parse_pcb(
             thickness_mm = rd(total_t, 2)
 
     mask_hex = _MASK_COLORS.get(mask_color_name.lower(), "#14452f")
+    silk_hex = _SILK_COLORS.get(silk_color_name.lower(), "#f4f7fb")
     is_metal_core = any(k in core_material.lower() for k in ("alumin", "metal", "ims", "copper core"))
 
-    # Nets
+    # Nets (KiCad 6-9 top-level integer table + KiCad 10+ inline string net names)
     nets_raw: dict[int, str] = {}
     for item in children(tree, "net"):
-        nets_raw[int(item[1])] = item[2]
-    # Decide whether short names collide; if not, shorten single-sheet prefixes
-    short_names: dict[int, str] = {}
-    used_short: dict[str, int] = {}
-    for nid, full in nets_raw.items():
+        if len(item) >= 3:
+            try:
+                nets_raw[int(item[1])] = str(item[2])
+            except (ValueError, TypeError):
+                pass
+
+    # Collect all full net names so single-sheet prefix shortening stays collision-free
+    all_full_nets: set[str] = set(nets_raw.values())
+    if not nets_raw:
+        for tag in ("segment", "arc", "via", "zone"):
+            for item in children(tree, tag):
+                n = child(item, "net")
+                if n and len(n) >= 2:
+                    all_full_nets.add(str(n[2] if len(n) >= 3 else n[1]))
+                nn = child(item, "net_name")
+                if nn and len(nn) >= 2:
+                    all_full_nets.add(str(nn[1]))
+        for fp in children(tree, "footprint"):
+            for p in children(fp, "pad"):
+                pn = child(p, "net")
+                if pn and len(pn) >= 2:
+                    all_full_nets.add(str(pn[2] if len(pn) >= 3 else pn[1]))
+
+    short_counts: dict[str, int] = {}
+    for full in all_full_nets:
+        if not full:
+            continue
         sh = _strip_net_prefix(full)
-        if sh in used_short and used_short[sh] != nid:
-            short_names[nid] = full
-        else:
-            used_short[sh] = nid
-            short_names[nid] = sh
+        short_counts[sh] = short_counts.get(sh, 0) + 1
+
+    short_by_full: dict[str, str] = {}
+    for full in all_full_nets:
+        sh = _strip_net_prefix(full)
+        short_by_full[full] = sh if (full and short_counts.get(sh, 0) == 1) else full
+
+    short_names: dict[int, str] = {nid: short_by_full.get(full, full) for nid, full in nets_raw.items()}
+
+    def _resolve_net(net_node: list[Any] | None, net_name_node: list[Any] | None = None) -> str:
+        if net_node and len(net_node) >= 2:
+            if len(net_node) >= 3:
+                try:
+                    nid = int(net_node[1])
+                    if nid in short_names:
+                        return short_names[nid]
+                except (ValueError, TypeError):
+                    pass
+                raw = str(net_node[2])
+                return short_by_full.get(raw, _strip_net_prefix(raw))
+            if nets_raw:
+                try:
+                    nid = int(net_node[1])
+                    if nid in short_names:
+                        return short_names[nid]
+                except (ValueError, TypeError):
+                    pass
+            raw = str(net_node[1])
+            return short_by_full.get(raw, _strip_net_prefix(raw))
+        if net_name_node and len(net_name_node) >= 2:
+            raw = str(net_name_node[1])
+            return short_by_full.get(raw, _strip_net_prefix(raw))
+        return ""
 
     # Edge.Cuts
     edges: list[list[Any]] = []
@@ -286,7 +444,7 @@ def parse_pcb(
         if li is None:
             continue
         tracks.append(
-            [li, short_names.get(int(n[1]), ""), rd(w[1]), rd(s[1]), rd(s[2]), rd(e[1]), rd(e[2])]
+            [li, _resolve_net(n), rd(w[1]), rd(s[1]), rd(s[2]), rd(e[1]), rd(e[2])]
         )
     for arc in children(tree, "arc"):
         s, m, e = child(arc, "start"), child(arc, "mid"), child(arc, "end")
@@ -297,7 +455,7 @@ def parse_pcb(
         if li is None:
             continue
         pts = sample_arc(float(s[1]), float(s[2]), float(m[1]), float(m[2]), float(e[1]), float(e[2]), 16)
-        nname = short_names.get(int(n[1]), "")
+        nname = _resolve_net(n)
         wv = rd(w[1])
         for i in range(len(pts) - 1):
             tracks.append([li, nname, wv, rd(pts[i][0]), rd(pts[i][1]), rd(pts[i + 1][0]), rd(pts[i + 1][1])])
@@ -310,29 +468,25 @@ def parse_pcb(
         dr = child(v, "drill")
         n = child(v, "net")
         if at and sz and dr:
-            nname = short_names.get(int(n[1]), "") if n else ""
+            nname = _resolve_net(n) if n else ""
             vias.append([nname, rd(at[1]), rd(at[2]), rd(sz[1]), rd(dr[1])])
 
-    # Copper zones (including unconnected thermal pours and KiCad 9 teardrop fillets)
+    # Copper zones (including unconnected thermal pours, multi-layer zones, and teardrop fillets)
     zones: list[list[Any]] = []
     for z in children(tree, "zone"):
         attr = child(z, "attr")
         is_teardrop = 1 if (attr and any(isinstance(c, list) and c and c[0] == "teardrop" for c in attr[1:])) else 0
         lay_node = child(z, "layer")
-        if not lay_node:
+        lays_node = child(z, "layers")
+        default_li = layer_idx.get(lay_node[1]) if (lay_node and len(lay_node) > 1) else None
+        if default_li is None and not lays_node:
             continue
-        li = layer_idx.get(lay_node[1])
-        if li is None:
-            continue
-        net_id_node = child(z, "net")
-        net_name_node = child(z, "net_name")
-        if net_id_node:
-            nname = short_names.get(int(net_id_node[1]), "")
-        elif net_name_node:
-            nname = _strip_net_prefix(net_name_node[1])
-        else:
-            nname = ""
+        nname = _resolve_net(child(z, "net"), child(z, "net_name"))
         for fpoly in children(z, "filled_polygon"):
+            fp_lay = child(fpoly, "layer")
+            li = layer_idx.get(fp_lay[1]) if (fp_lay and len(fp_lay) > 1) else default_li
+            if li is None:
+                continue
             pts_node = child(fpoly, "pts")
             if not pts_node:
                 continue
@@ -403,6 +557,8 @@ def parse_pcb(
     # Footprints
     fp_tpls: dict[str, list[Any]] = {}
     footprints: list[dict[str, Any]] = []
+    step_cache: dict[Path, list[tuple[float, float, float]] | None] = {}
+    proj_dir = pcb_path.parent
 
     for fp in children(tree, "footprint"):
         lib_full = fp[1]
@@ -495,24 +651,34 @@ def parse_pcb(
                                 tpl.append(["F", 0, flat])
             fp_tpls[lib] = tpl
 
-        # Gather body bounds from Fab (excluding tiny <0.4 mm Pin-1 polarity dots) or pads for 3D extrusion
+        # Gather body bounds from Fab (excluding tiny <0.4 mm Pin-1 polarity dots), with SilkS fallback before pads
+        sxs: list[float] = []
+        sys_: list[float] = []
         for item in fp[2:]:
             if not isinstance(item, list) or not item:
                 continue
             gl_node = child(item, "layer")
-            if gl_node and gl_node[1] in ("F.Fab", "B.Fab"):
-                if item[0] in ("fp_line", "fp_rect"):
-                    s, e = child(item, "start"), child(item, "end")
-                    if s and e:
-                        lxs.extend([float(s[1]), float(e[1])])
-                        lys.extend([float(s[2]), float(e[2])])
-                elif item[0] == "fp_circle":
-                    c, e = child(item, "center"), child(item, "end")
-                    if c and e:
-                        r = math.hypot(float(e[1]) - float(c[1]), float(e[2]) - float(c[2]))
-                        if r >= 0.4:
-                            lxs.extend([float(c[1]) - r, float(c[1]) + r])
-                            lys.extend([float(c[2]) - r, float(c[2]) + r])
+            if not gl_node:
+                continue
+            gl_name = gl_node[1]
+            if gl_name in ("F.Fab", "B.Fab"):
+                txs, tys = lxs, lys
+            elif gl_name in ("F.SilkS", "B.SilkS"):
+                txs, tys = sxs, sys_
+            else:
+                continue
+            if item[0] in ("fp_line", "fp_rect"):
+                s, e = child(item, "start"), child(item, "end")
+                if s and e:
+                    txs.extend([float(s[1]), float(e[1])])
+                    tys.extend([float(s[2]), float(e[2])])
+            elif item[0] == "fp_circle":
+                c, e = child(item, "center"), child(item, "end")
+                if c and e:
+                    r = math.hypot(float(e[1]) - float(c[1]), float(e[2]) - float(c[2]))
+                    if r >= 0.4:
+                        txs.extend([float(c[1]) - r, float(c[1]) + r])
+                        tys.extend([float(c[2]) - r, float(c[2]) + r])
         has_fab_bounds = bool(lxs)
 
         # Preserve full silkscreen logo artwork at fine tolerance (0.025 mm / 0.01 mm precision)
@@ -553,7 +719,7 @@ def parse_pcb(
                 continue
             pdrill = child(p, "drill")
             pnet = child(p, "net")
-            nname = short_names.get(int(pnet[1]), "") if pnet else ""
+            nname = _resolve_net(pnet) if pnet else ""
             lx_p, ly_p = float(pat[1]), float(pat[2])
             px, py = xform_pcb(fx, fy, fang, lx_p, ly_p)
             pang = float(pat[3]) if len(pat) > 3 else fang
@@ -613,6 +779,15 @@ def parse_pcb(
                             break
             pads.append(pad_arr)
 
+        if not has_fab_bounds and sxs and sys_:
+            pad_w = (max(lxs) - min(lxs)) if lxs else 0.0
+            pad_h = (max(lys) - min(lys)) if lys else 0.0
+            silk_w = max(sxs) - min(sxs)
+            silk_h = max(sys_) - min(sys_)
+            if silk_w >= max(1.0, pad_w * 0.8) and silk_h >= max(1.0, pad_h * 0.8):
+                lxs, lys = sxs, sys_
+                has_fab_bounds = True
+
         bw = (max(lxs) - min(lxs)) if lxs else 2.0
         bh = (max(lys) - min(lys)) if lys else 2.0
         cx_loc = (max(lxs) + min(lxs)) / 2 if lxs else 0.0
@@ -627,7 +802,7 @@ def parse_pcb(
         fp_dnp = bool(attr_node and ("dnp" in attr_node[1:] or "exclude_from_bom" in attr_node[1:]))
         dnp = fp_dnp or bool(sch_b.get("dnp", False))
 
-        box3d = _estimate_3d_part(ref, lib, val, pads, bw, bh)
+        box3d = _estimate_3d_part(ref, lib_full, val, pads, bw, bh)
         box3d.update({
             "w": rd(max(0.8, bw)),
             "d": rd(max(0.8, bh)),
@@ -636,32 +811,77 @@ def parse_pcb(
             "fab": 1 if has_fab_bounds else 0,
         })
 
-        # Auto-detect Right-Angle (side-entry) vs Vertical connectors from pad offset or naming
+        # Auto-detect connector style (pinheader / circular / shrouded) and orientation (ra vs v)
         if box3d["kind"] == "conn":
-            lu = f"{lib} {val}".lower()
-            is_ra_name = bool(
-                re.search(r"\bs\d+b[-_]?xh\b", lu)
-                or any(k in lu for k in ("rightangle", "right_angle", "horizontal", "side_entry", "usb", "rj45", "s4bxh"))
-            )
-            pcx = sum(pad_lxs) / len(pad_lxs) if pad_lxs else cx_loc
-            pcy = sum(pad_lys) / len(pad_lys) if pad_lys else cy_loc
-            odx, ody = cx_loc - pcx, cy_loc - pcy
-            off_dist = math.hypot(odx, ody)
-            if off_dist > 0.18 * min(bw, bh) or is_ra_name:
-                box3d["orient"] = "ra"
-                # Snap mating direction to dominant local axis (+X, -X, +Y, -Y in KiCad local coords)
-                if abs(odx) >= abs(ody):
-                    box3d["mdir"] = [1 if odx >= 0 else -1, 0]
-                else:
-                    box3d["mdir"] = [0, 1 if ody >= 0 else -1]
-                # Store pad centroid in PCB world coords so rear pin bay aligns cleanly
-                wpcx, wpcy = xform_pcb(fx, fy, fang, pcx, pcy)
-                box3d["pcx"] = rd(wpcx)
-                box3d["pcy"] = rd(wpcy)
-                if "xh" in lu:
-                    box3d["h"] = 5.75
-            else:
+            lu = f"{lib_full} {val}".lower()
+            if "pinheader" in lu or "pin_header" in lu:
+                box3d["style"] = "pinheader"
+                box3d["h"] = 8.5
+                box3d["col"] = "#1f242c"
                 box3d["orient"] = "v"
+            elif any(k in lu for k in ("chigori", "circular", "bnc", "sma", "m12", "m8")):
+                box3d["style"] = "circ"
+                box3d["h"] = rd(max(9.0, min(22.0, min(bw, bh) * 0.9)), 2)
+                box3d["col"] = "#1e222a"
+                box3d["orient"] = "v"
+                box3d["gender"] = "m" if ("pinm" in lu or "male" in lu) else "f"
+            else:
+                is_ra_name = bool(
+                    re.search(r"\bs\d+b[-_]?xh\b", lu)
+                    or any(k in lu for k in ("rightangle", "right_angle", "horizontal", "side_entry", "usb", "rj45", "s4bxh"))
+                )
+                is_vert_name = any(k in lu for k in ("vertical", "53047", "b2b-xh", "b3b-xh", "b4b-xh"))
+                pcx = sum(pad_lxs) / len(pad_lxs) if pad_lxs else cx_loc
+                pcy = sum(pad_lys) / len(pad_lys) if pad_lys else cy_loc
+                odx, ody = cx_loc - pcx, cy_loc - pcy
+                off_dist = math.hypot(odx, ody)
+                if not is_vert_name and (is_ra_name or (min(bw, bh) >= 4.0 and off_dist > 0.24 * min(bw, bh))):
+                    box3d["orient"] = "ra"
+                    # Snap mating direction to dominant local axis (+X, -X, +Y, -Y in KiCad local coords)
+                    if abs(odx) >= abs(ody):
+                        box3d["mdir"] = [1 if odx >= 0 else -1, 0]
+                    else:
+                        box3d["mdir"] = [0, 1 if ody >= 0 else -1]
+                    # Store pad centroid in PCB world coords so rear pin bay aligns cleanly
+                    wpcx, wpcy = xform_pcb(fx, fy, fang, pcx, pcy)
+                    box3d["pcx"] = rd(wpcx)
+                    box3d["pcy"] = rd(wpcy)
+                    if "xh" in lu:
+                        box3d["h"] = 5.75
+                else:
+                    box3d["orient"] = "v"
+
+        # Refine 3D height using local STEP CAD model VERTEX_POINT bounds when present
+        if box3d["kind"] != "none":
+            for mnode in children(fp, "model"):
+                if len(mnode) < 2:
+                    continue
+                raw_m = str(mnode[1]).replace("${KIPRJMOD}", str(proj_dir)).replace("\\", "/")
+                if "${" in raw_m:
+                    continue
+                mp = Path(raw_m)
+                if not mp.is_absolute():
+                    mp = proj_dir / mp
+                if mp.suffix.lower() not in (".step", ".stp") or not mp.is_file():
+                    continue
+                rnode = child(mnode, "rotate")
+                onode = child(mnode, "offset")
+                rot_t = (
+                    (float(rnode[1][1]), float(rnode[1][2]), float(rnode[1][3]))
+                    if (rnode and len(rnode) > 1 and isinstance(rnode[1], list) and len(rnode[1]) >= 4)
+                    else (0.0, 0.0, 0.0)
+                )
+                off_t = (
+                    (float(onode[1][1]), float(onode[1][2]), float(onode[1][3]))
+                    if (onode and len(onode) > 1 and isinstance(onode[1], list) and len(onode[1]) >= 4)
+                    else (0.0, 0.0, 0.0)
+                )
+                dims = _step_model_dims_mm(mp, rot_t, off_t, step_cache)
+                if dims:
+                    sw, sd, sh = dims
+                    if 0.25 <= sh <= 40.0 and max(sw, sd) >= 0.45 * max(bw, bh):
+                        box3d["h"] = rd(sh, 2)
+                        break
 
         # Standoff / nut inner bore diameter from NPTH drill or flange ratio
         if box3d["kind"] == "cyl":
@@ -715,6 +935,7 @@ def parse_pcb(
             "mask_color": mask_color_name,
             "mask_hex": mask_hex,
             "silk_color": silk_color_name,
+            "silk_hex": silk_hex,
             "finish": finish_name,
             "layers": stackup_layers,
         },
