@@ -1,0 +1,187 @@
+"""Directed electricity and signal flow analyzer across Schematic and PCB."""
+
+from __future__ import annotations
+
+import math
+from collections import defaultdict
+from typing import Any
+
+from .sexpr import rd
+
+
+def _classify_net(net: str) -> str:
+    n = net.upper()
+    if not n or n.startswith("UNCONNECTED"):
+        return "nc"
+    if n in ("GND", "AGND", "DGND", "PGND", "VSS", "0") or "GND" in n:
+        return "ground"
+    if any(k in n for k in ("+", "VIN", "VCC", "VDD", "VBUS", "VBAT", "3V3", "5V", "V5", "12V", "24V", "PWR")):
+        return "power"
+    if any(k in n for k in ("LED", "MOTOR", "COIL", "SW", "PHASE", "OUT", "DRAIN")):
+        return "power_path"
+    return "signal"
+
+
+def _order_segments(segs: list[tuple[float, float, float, float]], start_pt: tuple[float, float] | None) -> list[list[int | float]]:
+    """Orient track/wire segments outward from start_pt via BFS so flow particles move directionally."""
+    if not segs:
+        return []
+    if start_pt is None:
+        return [[rd(a), rd(b), rd(c), rd(d)] for a, b, c, d in segs]
+
+    # Build endpoint adjacency within 0.35 mm tolerance
+    def _dist(p: tuple[float, float], q: tuple[float, float]) -> float:
+        return math.hypot(p[0] - q[0], p[1] - q[1])
+
+    remaining = list(range(len(segs)))
+    ordered: list[list[int | float]] = []
+    frontier = [start_pt]
+
+    while remaining:
+        # Find segment closest to any point in frontier
+        best_idx = -1
+        best_d = 1e9
+        best_flip = False
+        for i in remaining:
+            x1, y1, x2, y2 = segs[i]
+            for fp in frontier:
+                d1 = _dist(fp, (x1, y1))
+                d2 = _dist(fp, (x2, y2))
+                if d1 < best_d:
+                    best_d, best_idx, best_flip = d1, i, False
+                if d2 < best_d:
+                    best_d, best_idx, best_flip = d2, i, True
+        if best_idx == -1:
+            break
+        remaining.remove(best_idx)
+        x1, y1, x2, y2 = segs[best_idx]
+        if best_flip:
+            x1, y1, x2, y2 = x2, y2, x1, y1
+        ordered.append([rd(x1), rd(y1), rd(x2), rd(y2)])
+        frontier.append((x2, y2))
+
+    return ordered
+
+
+def build_flow_model(
+    pcb: dict[str, Any],
+    sch: dict[str, Any] | None,
+    physics: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build directed electrical/signal flow paths for animated visualization."""
+    # Map net -> connected footprints + pad positions
+    net_pads: dict[str, list[tuple[str, str, float, float]]] = defaultdict(list)
+    fp_by_ref: dict[str, dict[str, Any]] = {}
+    for fp in pcb.get("fps", []):
+        fp_by_ref[fp["r"]] = fp
+        for p in fp.get("p", []):
+            net = p[9]
+            if net and not net.startswith("unconnected"):
+                net_pads[net].append((fp["r"], str(p[0]), float(p[3]), float(p[4])))
+
+    # Group PCB tracks by net
+    pcb_tracks_by_net: dict[str, list[tuple[float, float, float, float]]] = defaultdict(list)
+    for t in pcb.get("tracks", []):
+        if t[1]:
+            pcb_tracks_by_net[t[1]].append((float(t[3]), float(t[4]), float(t[5]), float(t[6])))
+
+    # Group default-sheet schematic wires by net
+    sch_wires_by_net: dict[str, list[tuple[float, float, float, float]]] = defaultdict(list)
+    if sch and sch.get("sheets"):
+        def_id = sch.get("default_sheet", 1)
+        sheet = next((s for s in sch["sheets"] if s["id"] == def_id), sch["sheets"][0])
+        for w in sheet.get("wires", []):
+            if w[4]:
+                sch_wires_by_net[w[4]].append((float(w[0]), float(w[1]), float(w[2]), float(w[3])))
+
+    # Pull real rail currents & source/load annotations from kicad-physics rails study
+    rail_info: dict[str, dict[str, Any]] = {}
+    if physics and physics.get("present"):
+        for chk in physics.get("checks", []):
+            if chk.get("check") == "rails":
+                for r in chk.get("rows", []):
+                    if r.get("net"):
+                        rail_info[r["net"]] = r
+
+    # Build flow groups:
+    # 1) High-current / Power rails (any net in physics rails, plus power/power_path nets)
+    # 2) Control / Sense / Signal nets
+    # 3) Ground return
+    paths: list[dict[str, Any]] = []
+
+    def _source_point_for_net(net: str) -> tuple[float, float] | None:
+        ri = rail_info.get(net)
+        if ri and ri.get("sources"):
+            src_ref = ri["sources"][0].split(":")[0]
+            for r, pnum, x, y in net_pads.get(net, []):
+                if r == src_ref:
+                    return (x, y)
+        # Prefer connector J* as source, then voltage/IC outputs, then lowest-numbered ref
+        pads = net_pads.get(net, [])
+        for prefix in ("J", "P", "U", "IC", "Q", "R", "D"):
+            for r, _, x, y in pads:
+                if r.upper().startswith(prefix):
+                    return (x, y)
+        return (pads[0][2], pads[0][3]) if pads else None
+
+    # Categorize nets cleanly into 3 interactive flow channels
+    channel_specs = [
+        ("power", "Main Power / Load Current", "#f97316", "Power rails and high-current load path"),
+        ("signal", "Control / Sense / Bias Signals", "#22d3ee", "Analog sense, reference, logic drive, and bias nets"),
+        ("ground", "Ground Return", "#60a5fa", "Return current path back to connector / source GND"),
+    ]
+
+    for cid, label, color, desc in channel_specs:
+        ch_nets: list[str] = []
+        pcb_segs: list[list[int | float]] = []
+        sch_segs: list[list[int | float]] = []
+        annotations: list[dict[str, Any]] = []
+
+        for net in sorted(set(pcb_tracks_by_net.keys()) | set(sch_wires_by_net.keys())):
+            cls = _classify_net(net)
+            if cid == "power" and cls not in ("power", "power_path") and net not in rail_info:
+                continue
+            if cid == "ground" and cls != "ground":
+                continue
+            if cid == "signal" and (cls in ("power", "power_path", "ground", "nc") or net in rail_info):
+                continue
+            if cid == "power" and cls == "ground":
+                continue
+
+            ch_nets.append(net)
+            sp = _source_point_for_net(net)
+            ordered_pcb = _order_segments(pcb_tracks_by_net.get(net, []), sp)
+            pcb_segs.extend(ordered_pcb)
+
+            sw = sch_wires_by_net.get(net, [])
+            sch_start = (sw[0][0], sw[0][1]) if sw else None
+            sch_segs.extend(_order_segments(sw, sch_start))
+
+            if net in rail_info:
+                ri = rail_info[net]
+                if ordered_pcb:
+                    mid = ordered_pcb[len(ordered_pcb) // 2]
+                    annotations.append(
+                        {
+                            "net": net,
+                            "text": f"{net}: {ri.get('current_A', '?')} A ({ri.get('drop_mV', 0):.1f} mV)",
+                            "x": rd((mid[0] + mid[2]) / 2),
+                            "y": rd((mid[1] + mid[3]) / 2),
+                        }
+                    )
+
+        if ch_nets:
+            paths.append(
+                {
+                    "id": cid,
+                    "label": label,
+                    "color": color,
+                    "desc": desc,
+                    "nets": ch_nets,
+                    "pcb_segs": pcb_segs,
+                    "sch_segs": sch_segs,
+                    "annotations": annotations,
+                }
+            )
+
+    return {"channels": paths}
