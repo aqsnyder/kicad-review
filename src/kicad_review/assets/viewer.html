@@ -20,6 +20,11 @@
       --info: #38bdf8;
       --sch-bg: #faf8f2;
       --pcb-bg: #0c0f14;
+      --pcb-grid: rgba(148,163,184,0.09);
+      --view3d-bg: radial-gradient(circle at 50% 40%, #1d2532, #0b0f15);
+      --hud-bg: rgba(10,13,18,0.86);
+      --hud-fg: #e6edf3;
+      --hud-border: rgba(255,255,255,0.14);
       --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
@@ -33,7 +38,12 @@
       --primary: #2563eb;
       --primary-fg: #ffffff;
       --sch-bg: #fdfcf7;
-      --pcb-bg: #11151b;
+      --pcb-bg: #e8edf4;
+      --pcb-grid: rgba(15,23,42,0.07);
+      --view3d-bg: radial-gradient(circle at 50% 40%, #f1f5f9, #cbd5e1);
+      --hud-bg: rgba(255,255,255,0.92);
+      --hud-fg: #1f2328;
+      --hud-border: rgba(15,23,42,0.16);
     }
     * { box-sizing: border-box; }
     html, body {
@@ -41,6 +51,8 @@
       background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 13px;
     }
     body { display: flex; flex-direction: column; }
+    body.fullscreen-view header,
+    body.fullscreen-view footer { display: none !important; }
     button, select, input {
       font-family: inherit; font-size: 12px; color: var(--fg);
       background: var(--surface2); border: 1px solid var(--border);
@@ -53,10 +65,34 @@
 
     header {
       flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 8px; padding: 7px 12px; background: var(--surface); border-bottom: 1px solid var(--border);
+      gap: 10px 14px; padding: 6px 14px; min-height: 44px;
+      background: var(--surface); border-bottom: 1px solid var(--border);
     }
-    .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .brand h1 { margin: 0; font-size: 14px; font-weight: 700; white-space: nowrap; }
+    .nav-brand { display: flex; align-items: center; gap: 8px; min-width: 0; position: relative; }
+    .nav-brand h1 {
+      margin: 0; font-size: 13.5px; font-weight: 700; white-space: nowrap;
+      max-width: 210px; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.01em;
+    }
+    .rev-tag {
+      font-family: var(--mono); font-size: 11px; font-weight: 600;
+      padding: 1px 6px; border-radius: 999px; background: var(--surface2);
+      border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
+    }
+    .info-btn {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px;
+      border-radius: 999px; font-size: 11.5px; background: var(--surface2);
+      border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
+    }
+    .info-btn:hover { color: var(--fg); border-color: var(--primary); }
+    .info-popover {
+      position: absolute; top: calc(100% + 6px); left: 0; z-index: 70;
+      width: 310px; max-width: 88vw; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 9px; box-shadow: 0 12px 32px rgba(0,0,0,0.36); padding: 12px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .info-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; }
+    .info-row .k { color: var(--muted); }
+
     .chip {
       display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px;
       font-size: 11px; font-family: var(--mono); background: var(--surface2); border: 1px solid var(--border);
@@ -66,16 +102,86 @@
     .chip.warn { color: var(--warn); border-color: rgba(245,158,11,0.35); background: rgba(245,158,11,0.1); }
     .chip.err { color: var(--err); border-color: rgba(239,68,68,0.35); background: rgba(239,68,68,0.1); }
 
-    .tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-    .controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .nav-center {
+      display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;
+      overflow-x: auto; scrollbar-width: none; max-width: 100%;
+    }
+    .nav-center::-webkit-scrollbar { display: none; }
+    .seg-group {
+      display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      flex: 0 0 auto;
+    }
+    .seg-group button {
+      background: transparent; border: none; border-radius: 6px; padding: 4px 10px;
+      font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 5px; transition: background 0.12s, color 0.12s;
+    }
+    .seg-group button:hover { color: var(--fg); background: var(--surface2); }
+    .seg-group button.active {
+      background: var(--primary); color: var(--primary-fg); font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.22);
+    }
+    .status-pip { width: 6px; height: 6px; border-radius: 50%; display: inline-block; flex: 0 0 6px; }
+    .status-pip.ok { background: var(--ok); }
+    .status-pip.warn { background: var(--warn); }
+    .status-pip.err { background: var(--err); }
+    .seg-group button.active .status-pip { box-shadow: 0 0 0 1.5px rgba(255,255,255,0.85); }
+
+    .nav-tools { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+    .icon-btn {
+      width: 28px; height: 28px; padding: 0; display: inline-flex;
+      align-items: center; justify-content: center; font-size: 13px; border-radius: 6px;
+    }
+
+    /* Searchable Combobox Dropdowns */
+    .combo { position: relative; display: inline-block; }
+    .combo-btn {
+      display: inline-flex; align-items: center; justify-content: space-between; gap: 6px;
+      min-width: 106px; max-width: 170px; text-align: left;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+      padding: 4px 8px; font-size: 12px; color: var(--fg);
+    }
+    .combo-btn .combo-lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .combo-btn .combo-caret { opacity: 0.65; font-size: 10px; flex: 0 0 auto; }
+    .combo-btn.has-val { border-color: var(--primary); background: rgba(59,130,246,0.1); }
+    .combo-menu {
+      position: absolute; top: calc(100% + 5px); right: 0; z-index: 70;
+      width: 280px; max-width: 86vw; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,0.34); overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    .combo-search-wrap {
+      padding: 6px; border-bottom: 1px solid var(--border); background: var(--surface2);
+      display: flex; align-items: center; gap: 4px;
+    }
+    .combo-search {
+      width: 100%; padding: 5px 8px; font-size: 12px; border-radius: 4px;
+      background: var(--bg); color: var(--fg); border: 1px solid var(--border); outline: none;
+    }
+    .combo-search:focus { border-color: var(--primary); }
+    .combo-list { max-height: 280px; overflow-y: auto; padding: 4px 0; }
+    .combo-item {
+      padding: 5px 10px; font-size: 12px; cursor: pointer; display: flex; align-items: center;
+      justify-content: space-between; gap: 8px; color: var(--fg);
+    }
+    .combo-item:hover, .combo-item.kbd-active { background: var(--surface2); }
+    .combo-item.selected { background: rgba(59,130,246,0.18); font-weight: 600; }
+    .combo-item .sub { color: var(--muted); font-size: 11px; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .combo-empty { padding: 10px; text-align: center; color: var(--muted); font-size: 12px; }
 
     main { flex: 1 1 auto; min-height: 0; position: relative; overflow: hidden; display: flex; flex-direction: column; }
     .view-panel { display: none; flex: 1 1 auto; min-height: 0; overflow: hidden; }
     .view-panel.active { display: flex; }
 
-    /* Split Schematic + PCB */
+    /* Split / Independent Schematic + PCB */
     #viewSplit { flex-direction: row; }
     @media (max-width: 820px) { #viewSplit { flex-direction: column; } .splitter { display: none !important; } }
+    #viewSplit.solo-sch #panePcb, #viewSplit.solo-sch #splitter { display: none !important; }
+    #viewSplit.solo-sch #paneSch { flex: 1 1 100% !important; }
+    #viewSplit.solo-pcb #paneSch, #viewSplit.solo-pcb #splitter { display: none !important; }
+    #viewSplit.solo-pcb #panePcb { flex: 1 1 100% !important; }
+
     .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1 1 50%; }
     .pane-bar {
       flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
@@ -88,14 +194,34 @@
     .ecad-svg.pin-mode { cursor: crosshair !important; }
     .hud {
       position: absolute; bottom: 8px; left: 8px; pointer-events: none;
-      background: rgba(10,13,18,0.84); color: #e6edf3; padding: 4px 8px; border-radius: 5px;
-      font-family: var(--mono); font-size: 11px; border: 1px solid rgba(255,255,255,0.12);
+      background: var(--hud-bg); color: var(--hud-fg); padding: 4px 8px; border-radius: 5px;
+      font-family: var(--mono); font-size: 11px; border: 1px solid var(--hud-border);
+      backdrop-filter: blur(4px);
     }
     .badge-top-right {
       position: absolute; top: 8px; right: 8px; pointer-events: none;
-      background: rgba(10,13,18,0.82); color: #e6edf3; padding: 3px 8px; border-radius: 5px;
-      font-family: var(--mono); font-size: 11px; border: 1px solid rgba(255,255,255,0.14);
+      background: var(--hud-bg); color: var(--hud-fg); padding: 3px 8px; border-radius: 5px;
+      font-family: var(--mono); font-size: 11px; border: 1px solid var(--hud-border);
+      backdrop-filter: blur(4px);
     }
+    .flow-legend {
+      position: absolute; top: 8px; left: 8px; z-index: 12;
+      background: var(--hud-bg); color: var(--hud-fg); padding: 6px 9px; border-radius: 6px;
+      border: 1px solid var(--hud-border); font-size: 11px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      backdrop-filter: blur(4px); max-width: calc(100% - 170px);
+    }
+    .flow-legend-item { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
+    .flow-swatch { width: 10px; height: 4px; border-radius: 2px; display: inline-block; }
+
+    .fs-finding-toast {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 90;
+      width: min(680px, calc(100vw - 28px)); background: var(--surface); color: var(--fg);
+      border: 1px solid var(--primary); border-radius: 8px; padding: 10px 14px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.4); display: flex; flex-wrap: wrap;
+      align-items: flex-start; justify-content: space-between; gap: 10px;
+    }
+
     .splitter { width: 6px; flex: 0 0 6px; background: var(--border); cursor: col-resize; transition: background 0.15s; }
     .splitter:hover, .splitter.drag { background: var(--primary); }
 
@@ -118,9 +244,17 @@
 
     /* 3D Tab */
     #view3d { flex-direction: column; }
-    .view3d-body { flex: 1 1 auto; min-height: 0; position: relative; background: radial-gradient(circle at 50% 40%, #1c2430, #0c1016); overflow: hidden; }
+    .view3d-body { flex: 1 1 auto; min-height: 0; position: relative; background: var(--view3d-bg); overflow: hidden; }
     #canvas3d { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
     #canvas3d:active { cursor: grabbing; }
+    #canvas3d.pan-cursor { cursor: move; }
+    #labels3d { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    .label3d-tag {
+      position: absolute; transform: translate(-50%, -120%);
+      background: rgba(15,23,42,0.9); color: #facc15; border: 1px solid #facc15;
+      padding: 2px 6px; border-radius: 4px; font-family: var(--mono); font-size: 11px; font-weight: 700;
+      white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+    }
     .renders-grid {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
       gap: 16px; padding: 16px; height: 100%; overflow-y: auto; background: var(--bg);
@@ -179,33 +313,41 @@
 <body>
 
 <header>
-  <div class="brand">
-    <span class="dot" style="background:var(--primary);width:10px;height:10px;"></span>
-    <h1 id="hdrTitle">KiCad Review</h1>
-    <span id="hdrStack" class="chip"></span>
-    <span id="hdrGit" class="chip hidden"></span>
-    <span id="hdrSpice" class="chip hidden"></span>
-    <span id="hdrPhys" class="chip hidden"></span>
+  <div class="nav-brand">
+    <h1 id="hdrTitle" title="KiCad Board">KiCad Review</h1>
+    <span id="hdrRev" class="rev-tag hidden"></span>
+    <button id="btnBoardInfo" type="button" class="info-btn" title="View stackup, git &amp; study status">
+      <span id="hdrHealthPip" class="status-pip ok"></span>
+      <span id="hdrInfoLabel">Info</span>
+      <span style="font-size:9px;opacity:0.7;">▾</span>
+    </button>
+    <div id="boardInfoMenu" class="info-popover hidden"></div>
   </div>
 
-  <div class="tabs" id="mainTabs">
-    <button data-tab="viewSplit" class="active">Schematic + PCB</button>
-    <button data-tab="view3d">3D Board</button>
-    <button data-tab="viewSpice">Flow &amp; SPICE</button>
-    <button data-tab="viewPhys">Physics</button>
-    <button data-tab="viewBom">BOM</button>
-  </div>
+  <nav class="nav-center" id="mainTabs" aria-label="Primary views">
+    <div class="seg-group" role="group" aria-label="Design views">
+      <button data-tab="viewSplit" data-layout="split" class="active">Split</button>
+      <button data-tab="viewSplit" data-layout="sch">Schematic</button>
+      <button data-tab="viewSplit" data-layout="pcb">PCB</button>
+      <button data-tab="view3d">3D</button>
+    </div>
+    <div class="seg-group" role="group" aria-label="Analysis and BOM">
+      <button data-tab="viewSpice" id="tabBtnSpice">SPICE</button>
+      <button data-tab="viewPhys" id="tabBtnPhys">Physics</button>
+      <button data-tab="viewBom">BOM</button>
+    </div>
+  </nav>
 
-  <div class="controls">
-    <select id="compSelect"><option value="">Component…</option></select>
-    <select id="netSelect"><option value="">Net…</option></select>
-    <button id="btnClear" title="Clear selection">Clear</button>
-    <button id="btnTheme" title="Toggle Light/Dark theme">Theme</button>
+  <div class="nav-tools">
+    <div id="compCombo" class="combo"></div>
+    <div id="netCombo" class="combo"></div>
+    <button id="btnClear" class="icon-btn hidden" title="Clear selection">✕</button>
+    <button id="btnTheme" class="icon-btn" title="Toggle Light/Dark theme">☀</button>
   </div>
 </header>
 
 <main>
-  <!-- TAB 1: SIDE-BY-SIDE SCHEMATIC + PCB -->
+  <!-- TAB 1: SIDE-BY-SIDE OR SOLO SCHEMATIC / PCB -->
   <section id="viewSplit" class="view-panel active">
     <!-- LEFT: SCHEMATIC -->
     <div id="paneSch" class="pane">
@@ -219,10 +361,12 @@
           <button id="schZoomOut" class="mono">−</button>
           <button id="schZoomIn" class="mono">+</button>
           <button id="schFit">Fit</button>
+          <button id="btnSchFull" title="Toggle fullscreen Schematic (Esc to exit)">⛶ Full</button>
         </div>
       </div>
       <div class="canvas-wrap" style="background:var(--sch-bg);">
         <svg id="schSvg" class="ecad-svg"></svg>
+        <div id="schFlowLegend" class="flow-legend hidden"></div>
         <div id="schHud" class="hud hidden"></div>
       </div>
     </div>
@@ -241,11 +385,12 @@
           <button id="btnAddPin" title="Click PCB to drop a review note">+ Pin Note</button>
         </div>
         <div class="pane-bar-group" id="pcbLayerControls">
-          <!-- Dynamic copper layer checkboxes injected here -->
+          <!-- Dynamic copper layer checkboxes + zoom + fullscreen injected here -->
         </div>
       </div>
       <div class="canvas-wrap" style="background:var(--pcb-bg);">
         <svg id="pcbSvg" class="ecad-svg"></svg>
+        <div id="pcbFlowLegend" class="flow-legend hidden"></div>
         <div id="pcbHud" class="hud">Hover to inspect • Click to cross-probe • Scroll to zoom</div>
         <div id="pcbModeBadge" class="badge-top-right">X-RAY (Top Orientation)</div>
       </div>
@@ -265,19 +410,24 @@
         <button data-cam="top" class="cam-btn">Top</button>
         <button data-cam="bottom" class="cam-btn">Bottom</button>
         <button data-cam="edge" class="cam-btn">Edge Stackup</button>
+        <button id="btn3dPanMode" title="Toggle Left-Drag between 360° Orbit and Pan (or Right/Shift-Drag anytime)">Mode: Orbit</button>
+        <button id="btn3dReset" title="Reset pan &amp; zoom">Reset</button>
       </div>
       <div class="pane-bar-group">
-        <label class="chk-lbl">Explode Stackup
-          <input id="rngExplode" type="range" min="0" max="100" value="0" style="width:110px;" />
+        <label class="chk-lbl">Explode
+          <input id="rngExplode" type="range" min="0" max="100" value="0" style="width:92px;" />
         </label>
         <label class="chk-lbl"><input id="chk3dParts" type="checkbox" checked /> Parts</label>
-        <label class="chk-lbl"><input id="chk3dLenses" type="checkbox" checked /> Mechanical/Lenses</label>
+        <label class="chk-lbl"><input id="chk3dLenses" type="checkbox" checked /> Lenses</label>
         <label class="chk-lbl"><input id="chk3dTracks" type="checkbox" checked /> Copper</label>
+        <label class="chk-lbl"><input id="chk3dSilk" type="checkbox" checked /> Silk</label>
+        <button id="btn3dFull" title="Toggle fullscreen 3D Board (Esc to exit)">⛶ Full</button>
       </div>
     </div>
     <div id="wrap3dInteractive" class="view3d-body">
       <canvas id="canvas3d"></canvas>
-      <div class="hud">Drag to orbit • Scroll to zoom • Explode slider separates copper &amp; core</div>
+      <div id="labels3d"></div>
+      <div id="hud3d" class="hud">Left-drag: 360° rotate • Right/Shift-drag: pan • Scroll: zoom • Click part to probe</div>
       <div id="badge3dStack" class="badge-top-right"></div>
     </div>
     <div id="wrap3dRenders" class="renders-grid hidden"></div>
@@ -310,6 +460,9 @@
   </div>
 </footer>
 
+<!-- Floating Finding Toast when clicking a pin in Fullscreen mode -->
+<div id="fsFindingToast" class="fs-finding-toast hidden"></div>
+
 <!-- Lightbox / Note Modal -->
 <div id="modalBackdrop" class="modal-backdrop hidden">
   <div id="modalBox" class="modal-box"></div>
@@ -321,6 +474,8 @@ const REVIEW_DATA = __REVIEW_DATA__;
 // ==================== STATE ====================
 const state = {
   tab: "viewSplit",
+  splitLayout: "split", // split | sch | pcb
+  fullscreenTarget: null, // null | sch | pcb | 3d
   sheetId: REVIEW_DATA.sch ? REVIEW_DATA.sch.default_sheet : 1,
   pcbMode: "xray", // top | bottom | xray
   flowOn: false,
@@ -334,7 +489,18 @@ const state = {
   findings: (REVIEW_DATA.findings || []).map(f => ({ ...f })),
   schView: { x: 0, y: 0, w: 300, h: 200 },
   pcbView: { x: 0, y: 0, w: 100, h: 80 },
-  cam3d: { az: -0.55, el: 0.68, zoom: 1.0, explode: 0, showParts: true, showLenses: true, showTracks: true },
+  cam3d: {
+    q: [0, 0, 0, 1], // unit quaternion set in init3dCamera
+    panX: 0,
+    panY: 0,
+    zoom: 1.0,
+    explode: 0,
+    showParts: true,
+    showLenses: true,
+    showTracks: true,
+    showSilk: true,
+    panMode: false,
+  },
   activePhysCheck: null,
   activeSpiceCircuit: null,
 };
@@ -360,57 +526,289 @@ if (PCB) {
   PCB.tracks.forEach(t => { if (t[1]) allNets.add(t[1]); });
 }
 
+// ==================== SEARCHABLE COMBOBOX ====================
+let compComboCtrl = null;
+let netComboCtrl = null;
+const openCombos = [];
+
+function createSearchCombo(container, { placeholder, searchPlaceholder, items, onSelect }) {
+  container.innerHTML = "";
+  let value = "";
+  let isOpen = false;
+  let kbdIdx = -1;
+  let filtered = items.slice();
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "combo-btn";
+  const lbl = document.createElement("span");
+  lbl.className = "combo-lbl";
+  lbl.textContent = placeholder;
+  const caret = document.createElement("span");
+  caret.className = "combo-caret";
+  caret.textContent = "▾";
+  btn.appendChild(lbl);
+  btn.appendChild(caret);
+
+  const menu = document.createElement("div");
+  menu.className = "combo-menu hidden";
+
+  // First option inside dropdown: live search box
+  const searchWrap = document.createElement("div");
+  searchWrap.className = "combo-search-wrap";
+  const searchInput = document.createElement("input");
+  searchInput.type = "search";
+  searchInput.className = "combo-search";
+  searchInput.placeholder = searchPlaceholder;
+  searchWrap.appendChild(searchInput);
+
+  const list = document.createElement("div");
+  list.className = "combo-list";
+  menu.appendChild(searchWrap);
+  menu.appendChild(list);
+  container.appendChild(btn);
+  container.appendChild(menu);
+
+  function updateBtn() {
+    const found = items.find(it => it.value === value);
+    lbl.textContent = found ? found.shortLabel || found.label : placeholder;
+    btn.classList.toggle("has-val", Boolean(found));
+  }
+
+  function renderList() {
+    const q = searchInput.value.trim().toLowerCase();
+    filtered = q ? items.filter(it => it.search.includes(q)) : items.slice();
+    list.innerHTML = "";
+    kbdIdx = filtered.length ? 0 : -1;
+
+    if (value && !q) {
+      const clr = document.createElement("div");
+      clr.className = "combo-item";
+      clr.style.color = "var(--muted)";
+      clr.innerHTML = `<span>Clear selection</span><span class="sub">Esc</span>`;
+      clr.addEventListener("mousedown", e => { e.preventDefault(); choose(""); });
+      list.appendChild(clr);
+    }
+
+    if (!filtered.length) {
+      const empty = document.createElement("div");
+      empty.className = "combo-empty";
+      empty.textContent = `No matches for "${searchInput.value.trim()}"`;
+      list.appendChild(empty);
+      return;
+    }
+
+    filtered.forEach((it, idx) => {
+      const row = document.createElement("div");
+      row.className = `combo-item${it.value === value ? " selected" : ""}${idx === kbdIdx ? " kbd-active" : ""}`;
+      row.innerHTML = `<span class="mono" style="font-weight:600;">${it.label}</span>${it.sub ? `<span class="sub">${it.sub}</span>` : ""}`;
+      row.addEventListener("mouseenter", () => {
+        kbdIdx = idx;
+        syncKbd();
+      });
+      row.addEventListener("mousedown", e => {
+        e.preventDefault();
+        choose(it.value);
+      });
+      list.appendChild(row);
+    });
+  }
+
+  function syncKbd() {
+    const offset = (value && !searchInput.value.trim()) ? 1 : 0;
+    const rows = list.querySelectorAll(".combo-item");
+    rows.forEach((r, i) => r.classList.toggle("kbd-active", i === kbdIdx + offset));
+    const cur = rows[kbdIdx + offset];
+    if (cur) cur.scrollIntoView({ block: "nearest" });
+  }
+
+  function open() {
+    openCombos.forEach(c => { if (c !== api) c.close(); });
+    isOpen = true;
+    menu.classList.remove("hidden");
+    searchInput.value = "";
+    renderList();
+    requestAnimationFrame(() => searchInput.focus());
+  }
+
+  function close() {
+    isOpen = false;
+    menu.classList.add("hidden");
+  }
+
+  function choose(v) {
+    value = v;
+    updateBtn();
+    close();
+    onSelect(v);
+  }
+
+  btn.addEventListener("click", e => {
+    e.stopPropagation();
+    if (isOpen) close(); else open();
+  });
+  menu.addEventListener("click", e => e.stopPropagation());
+  searchInput.addEventListener("input", renderList);
+  searchInput.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (filtered.length) { kbdIdx = (kbdIdx + 1) % filtered.length; syncKbd(); }
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (filtered.length) { kbdIdx = (kbdIdx - 1 + filtered.length) % filtered.length; syncKbd(); }
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (kbdIdx >= 0 && filtered[kbdIdx]) choose(filtered[kbdIdx].value);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+    }
+  });
+
+  const api = {
+    setValue(v) { value = v || ""; updateBtn(); },
+    getValue() { return value; },
+    close,
+  };
+  openCombos.push(api);
+  updateBtn();
+  return api;
+}
+
+document.addEventListener("click", () => {
+  openCombos.forEach(c => c.close());
+  document.getElementById("boardInfoMenu")?.classList.add("hidden");
+});
+
 // ==================== HEADER & METADATA ====================
+function syncThemeIcon() {
+  const b = document.getElementById("btnTheme");
+  if (!b) return;
+  const isLight = document.documentElement.classList.contains("light");
+  b.textContent = isLight ? "☾" : "☀";
+  b.title = isLight ? "Switch to Dark theme" : "Switch to Light theme";
+}
+
 function initHeader() {
   const m = REVIEW_DATA.meta || {};
-  document.getElementById("hdrTitle").textContent = `${m.name || "KiCad Board"}${m.rev ? " — Rev " + m.rev : ""}`;
-  if (PCB && PCB.stackup) {
-    const st = PCB.stackup;
-    document.getElementById("hdrStack").textContent =
-      `${st.thickness_mm} mm ${st.core_material} • ${PCB.layers.length}L • ${st.mask_color}`;
-    document.getElementById("badge3dStack").textContent =
-      `${st.thickness_mm} mm ${st.core_material} | ${st.mask_color} mask | ${st.finish || "Cu"}`;
+  const titleEl = document.getElementById("hdrTitle");
+  titleEl.textContent = m.name || "KiCad Board";
+  titleEl.title = `${m.name || "KiCad Board"}${m.rev ? " Rev " + m.rev : ""}`;
+  if (m.rev) {
+    const revEl = document.getElementById("hdrRev");
+    revEl.textContent = `v${m.rev}`;
+    revEl.classList.remove("hidden");
   }
-  if (m.git && m.git.commit) {
-    const g = document.getElementById("hdrGit");
-    g.textContent = `${m.git.branch || "git"}@${m.git.commit}${m.git.dirty ? "*" : ""}`;
-    g.classList.remove("hidden");
-  }
+
+  let health = "ok"; // ok | warn | err
+  const bumpHealth = s => {
+    if (s === "err") health = "err";
+    else if (s === "warn" && health !== "err") health = "warn";
+  };
+
+  let spiceStatus = null;
   if (SPICE.present) {
     const allOk = SPICE.circuits.every(c => c.passed);
     const allFresh = SPICE.circuits.every(c => c.fresh);
-    const elS = document.getElementById("hdrSpice");
-    elS.textContent = `SPICE ${allOk ? "✓" : "✗"}${allFresh ? "" : " (stale)"}`;
-    elS.className = `chip ${!allOk ? "err" : (allFresh ? "ok" : "warn")}`;
-    elS.classList.remove("hidden");
+    spiceStatus = !allOk ? "err" : (allFresh ? "ok" : "warn");
+    bumpHealth(spiceStatus);
+    const btn = document.getElementById("tabBtnSpice");
+    if (btn) btn.innerHTML = `<span class="status-pip ${spiceStatus}"></span>SPICE`;
   }
+  let physStatus = null;
   if (PHYS.present) {
     const allOk = PHYS.checks.every(c => c.status === "ok");
     const allFresh = PHYS.checks.every(c => c.fresh);
-    const elP = document.getElementById("hdrPhys");
-    elP.textContent = `Physics ${allOk ? "✓" : "✗"}${allFresh ? "" : " (stale)"}`;
-    elP.className = `chip ${!allOk ? "err" : (allFresh ? "ok" : "warn")}`;
-    elP.classList.remove("hidden");
+    physStatus = !allOk ? "err" : (allFresh ? "ok" : "warn");
+    bumpHealth(physStatus);
+    const btn = document.getElementById("tabBtnPhys");
+    if (btn) btn.innerHTML = `<span class="status-pip ${physStatus}"></span>Physics`;
   }
+
+  const pip = document.getElementById("hdrHealthPip");
+  if (pip) pip.className = `status-pip ${health}`;
+
+  if (PCB && PCB.stackup) {
+    const st = PCB.stackup;
+    document.getElementById("hdrInfoLabel").textContent = `${PCB.layers.length}L ${st.core_material}`;
+    document.getElementById("badge3dStack").textContent =
+      `${st.thickness_mm} mm ${st.core_material} | ${st.mask_color} mask | ${st.finish || "Cu"}`;
+  }
+
+  // Build collapsible Board Info popover
+  const infoMenu = document.getElementById("boardInfoMenu");
+  if (infoMenu) {
+    const st = PCB && PCB.stackup ? PCB.stackup : null;
+    const rows = [];
+    if (st) {
+      rows.push(`<div class="info-row"><span class="k">Stackup</span><span class="mono">${st.thickness_mm} mm ${st.core_material} • ${PCB.layers.length}L</span></div>`);
+      rows.push(`<div class="info-row"><span class="k">Finish / Mask</span><span class="mono">${st.mask_color} • ${st.finish || "Cu"}</span></div>`);
+    }
+    if (m.git && m.git.commit) {
+      rows.push(`<div class="info-row"><span class="k">Git</span><span class="mono">${m.git.branch || "git"}@${m.git.commit}${m.git.dirty ? "*" : ""}</span></div>`);
+    }
+    if (PCB) {
+      rows.push(`<div class="info-row"><span class="k">Design</span><span class="mono">${SCH ? SCH.sheets.length : 0} sheets • ${PCB.fps.length} parts • ${allNets.size} nets</span></div>`);
+    }
+    if (SPICE.present) {
+      const ok = SPICE.circuits.every(c => c.passed), fr = SPICE.circuits.every(c => c.fresh);
+      rows.push(`<div class="info-row"><span class="k">kicad-spice</span><span class="chip ${spiceStatus}">${ok ? "PASS" : "FAIL"}${fr ? " • fresh" : " • stale"}</span></div>`);
+    }
+    if (PHYS.present) {
+      const ok = PHYS.checks.every(c => c.status === "ok"), fr = PHYS.checks.every(c => c.fresh);
+      rows.push(`<div class="info-row"><span class="k">kicad-physics</span><span class="chip ${physStatus}">${ok ? "OK" : "CHECK"}${fr ? " • fresh" : " • stale"}</span></div>`);
+    }
+    infoMenu.innerHTML = `<strong style="font-size:12.5px;border-bottom:1px solid var(--border);padding-bottom:6px;">${m.name || "Board"}${m.rev ? " Rev " + m.rev : ""}</strong>` + rows.join("");
+    infoMenu.addEventListener("click", e => e.stopPropagation());
+    document.getElementById("btnBoardInfo")?.addEventListener("click", e => {
+      e.stopPropagation();
+      openCombos.forEach(c => c.close());
+      infoMenu.classList.toggle("hidden");
+    });
+  }
+
   if (RENDERS.length > 0) {
     document.getElementById("btn3dRenders").classList.remove("hidden");
   }
 
-  // Dropdowns
-  const compSel = document.getElementById("compSelect");
-  [...fpByRef.keys()].filter(r => r && !r.startsWith("LOGO")).sort((a,b) => a.localeCompare(b, undefined, {numeric:true})).forEach(r => {
-    const fp = fpByRef.get(r);
-    const o = document.createElement("option");
-    o.value = r;
-    o.textContent = `${r} (${fp.v || fp.l}) [${fp.s===0?'T':'B'}]`;
-    compSel.appendChild(o);
+  // Searchable Component & Net dropdowns
+  const compItems = [...fpByRef.keys()]
+    .filter(r => r && !r.startsWith("LOGO"))
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    .map(r => {
+      const fp = fpByRef.get(r);
+      const side = fp.s === 0 ? "T" : "B";
+      const val = fp.v || fp.l || "";
+      const mpn = fp.b ? fp.b[1] : "";
+      return {
+        value: r,
+        label: r,
+        shortLabel: `${r} (${val})`,
+        sub: `${val} [${side}]`,
+        search: `${r} ${val} ${fp.l || ""} ${mpn} ${side === "T" ? "top" : "bottom"}`.toLowerCase(),
+      };
+    });
+  compComboCtrl = createSearchCombo(document.getElementById("compCombo"), {
+    placeholder: "Part…",
+    searchPlaceholder: "Search ref, value, footprint, MPN…",
+    items: compItems,
+    onSelect: v => (v ? selectComponent(v, "ui") : clearSelection()),
   });
-  const netSel = document.getElementById("netSelect");
-  [...allNets].sort().forEach(n => {
-    const o = document.createElement("option");
-    o.value = n; o.textContent = n;
-    netSel.appendChild(o);
+
+  const netItems = [...allNets].sort().map(n => ({
+    value: n,
+    label: n,
+    shortLabel: n,
+    sub: "",
+    search: n.toLowerCase(),
+  }));
+  netComboCtrl = createSearchCombo(document.getElementById("netCombo"), {
+    placeholder: "Net…",
+    searchPlaceholder: "Search net name…",
+    items: netItems,
+    onSelect: v => (v ? selectNet(v) : clearSelection()),
   });
+  syncThemeIcon();
 }
 
 // ==================== SVG HELPERS ====================
@@ -767,9 +1165,11 @@ function initPcbLayerControls() {
   const sep = document.createElement("span");
   sep.style.color = "var(--border)"; sep.textContent = "|";
   wrap.appendChild(sep);
-  [["pcbZoomOut", "−"], ["pcbZoomIn", "+"], ["pcbFit", "Fit"]].forEach(([id, txt]) => {
+  [["pcbZoomOut", "−"], ["pcbZoomIn", "+"], ["pcbFit", "Fit"], ["btnPcbFull", "⛶ Full"]].forEach(([id, txt]) => {
     const b = document.createElement("button");
-    b.id = id; b.textContent = txt; if (txt !== "Fit") b.className = "mono";
+    b.id = id; b.textContent = txt;
+    if (txt === "−" || txt === "+") b.className = "mono";
+    if (id === "btnPcbFull") b.title = "Toggle fullscreen PCB (Esc to exit)";
     wrap.appendChild(b);
   });
 }
@@ -782,16 +1182,33 @@ function buildPcb() {
   pcbCenterX = (bx0 + bx1) / 2;
   pcbFullView = { x: bx0 - 4, y: by0 - 4, w: Math.max(10, (bx1 - bx0) + 8), h: Math.max(10, (by1 - by0) + 8) };
 
+  // Subtle theme-matched drafting grid behind board
+  const defs = el("defs", {}, pcbSvg);
+  const pat = el("pattern", { id: "pcbGridPat", width: 5, height: 5, patternUnits: "userSpaceOnUse" }, defs);
+  el("path", { d: "M 5 0 L 0 0 0 5", fill: "none", stroke: "var(--pcb-grid)", "stroke-width": 0.14 }, pat);
+  const flt = el("filter", { id: "pcbDropShadow", x: "-8%", y: "-8%", width: "116%", height: "116%" }, defs);
+  el("feDropShadow", { dx: 0, dy: 0.6, stdDeviation: 0.9, "flood-color": "#000000", "flood-opacity": 0.28 }, flt);
+
+  el("rect", {
+    x: bx0 - 400, y: by0 - 400, width: (bx1 - bx0) + 800, height: (by1 - by0) + 800,
+    fill: "url(#pcbGridPat)", style: "pointer-events:none"
+  }, pcbSvg);
+
   const root = el("g", { id: "pcbRoot" }, pcbSvg);
 
   // Board substrate silhouette from ordered outline polygon
   if (PCB.outline && PCB.outline.length >= 3) {
     el("polygon", {
       points: PCB.outline.map(p => `${p[0]},${p[1]}`).join(" "),
-      fill: PCB.stackup ? PCB.stackup.mask_hex : "#1a1d21"
+      fill: PCB.stackup ? PCB.stackup.mask_hex : "#1a1d21",
+      filter: "url(#pcbDropShadow)"
     }, root);
   } else {
-    el("rect", { x: bx0, y: by0, width: bx1 - bx0, height: by1 - by0, rx: 2, fill: "#1a1d21" }, root);
+    el("rect", {
+      x: bx0, y: by0, width: bx1 - bx0, height: by1 - by0, rx: 2,
+      fill: PCB.stackup ? PCB.stackup.mask_hex : "#1a1d21",
+      filter: "url(#pcbDropShadow)"
+    }, root);
   }
 
   // Create per-layer copper groups (back -> inner -> front)
@@ -827,17 +1244,27 @@ function buildPcb() {
 
   const colorOf = lid => (PCB.layers[lid] ? PCB.layers[lid].color : "#94a3b8");
 
-  // Zones
+  // Zones & KiCad 9 Teardrops (no stroke on keyhole-bridged zones to avoid diagonal seam artifacts)
   PCB.zones.forEach(z => {
-    const [lid, net, flat] = z;
+    const [lid, net, flat, isTd] = z;
     const col = colorOf(lid);
+    const parent = isTd ? trackGroups.get(lid) : zoneGroups.get(lid);
+    const baseOp = isTd ? 0.9 : (net ? 0.34 : 0.22);
     const poly = el("polygon", {
-      points: flatToPoints(flat), fill: col, "fill-opacity": 0.24, stroke: col, "stroke-opacity": 0.55,
-      "stroke-width": 0.1, style: "cursor:pointer"
-    }, zoneGroups.get(lid));
-    pcbNetEls.push({ node: poly, net, kind: "zone", col });
-    poly.addEventListener("click", ev => { if (state.pinMode) return; ev.stopPropagation(); selectNet(net); });
-    poly.addEventListener("mouseenter", () => setPcbHover(`Zone: ${net} (${PCB.layers[lid].name})`));
+      points: flatToPoints(flat),
+      fill: col,
+      "fill-opacity": baseOp,
+      stroke: "none",
+      "shape-rendering": "geometricPrecision",
+      style: net ? "cursor:pointer" : "cursor:default"
+    }, parent);
+    pcbNetEls.push({ node: poly, net, kind: isTd ? "teardrop" : "zone", col, baseOp });
+    if (net) {
+      poly.addEventListener("click", ev => { if (state.pinMode) return; ev.stopPropagation(); selectNet(net); });
+    }
+    poly.addEventListener("mouseenter", () => setPcbHover(
+      `${isTd ? "Teardrop" : "Zone"}: ${net || "(unconnected copper)"} (${PCB.layers[lid].name})`
+    ));
   });
 
   // Tracks
@@ -889,7 +1316,10 @@ function buildPcb() {
       } else if (sc === 1) {
         pNode = el("circle", { cx: px, cy: py, r: pw/2, fill: col, stroke: tc===1 ? "#fef08a" : "#ffffff44", "stroke-width": 0.06, opacity: 0.92 }, target);
       } else {
-        pNode = el("rect", { x: -pw/2, y: -ph/2, width: pw, height: ph, rx: 0.08, transform: `translate(${px},${py}) rotate(${-pang})`, fill: col, stroke: "#ffffff44", "stroke-width": 0.05, opacity: 0.92 }, target);
+        let rx = 0.03;
+        if (sc === 3) rx = Math.min(pw, ph) * 0.5;
+        else if (sc === 4) rx = Math.min(pw, ph) * (typeof p[12] === "number" ? p[12] : 0.25);
+        pNode = el("rect", { x: -pw/2, y: -ph/2, width: pw, height: ph, rx, ry: rx, transform: `translate(${px},${py}) rotate(${-pang})`, fill: col, stroke: "#ffffff44", "stroke-width": 0.05, opacity: 0.92 }, target);
       }
       if (tc === 1 && dr > 0) el("circle", { cx: px, cy: py, r: dr/2, fill: "#090b0f" }, gDrills);
       if (net) pcbNetEls.push({ node: pNode, net, kind: "pad", col });
@@ -905,15 +1335,17 @@ function buildPcb() {
       const isSilk = g[1] === 0;
       const stroke = isSilk ? (isTop ? "#f8fafc" : "#cbd5e1") : "rgba(148,163,184,0.3)";
       const sw = isSilk ? 0.14 : 0.08;
-      if (g[0] === "L") el("line", { x1: g[2], y1: g[3], x2: g[4], y2: g[5], stroke, "stroke-width": sw }, gS);
+      if (g[0] === "L") el("line", { x1: g[2], y1: g[3], x2: g[4], y2: g[5], stroke, "stroke-width": sw, "stroke-linecap": "round" }, gS);
       else if (g[0] === "R") el("rect", { x: Math.min(g[2],g[4]), y: Math.min(g[3],g[5]), width: Math.abs(g[4]-g[2]), height: Math.abs(g[5]-g[3]), fill: "none", stroke, "stroke-width": sw }, gS);
       else if (g[0] === "C") el("circle", { cx: g[2], cy: g[3], r: g[4], fill: isSilk && g[4]<0.25 ? stroke : "none", stroke, "stroke-width": sw }, gS);
-      else if (g[0] === "F") el("polygon", { points: flatToPoints(g[2]), fill: stroke }, gS);
+      else if (g[0] === "A") el("path", { d: arcPath(g[2], g[3], g[4], g[5], g[6], g[7]), fill: "none", stroke, "stroke-width": sw, "stroke-linecap": "round" }, gS);
+      else if (g[0] === "F") el("polygon", { points: flatToPoints(g[2]), fill: stroke, stroke: "none", "shape-rendering": "geometricPrecision" }, gS);
     });
 
     if (fp.lp) {
+      const logoFill = isTop ? "#f8fafc" : "#cbd5e1";
       fp.lp.forEach(flat => el("polygon", {
-        points: flatToPoints(flat), fill: "rgba(248,250,252,0.4)", stroke: "#f8fafc", "stroke-width": 0.14
+        points: flatToPoints(flat), fill: logoFill, stroke: "none", "shape-rendering": "geometricPrecision"
       }, silkParent));
     }
     if (fp.ri && !fp.ri[3]) {
@@ -925,6 +1357,17 @@ function buildPcb() {
       }, silkParent);
       t.textContent = fp.r;
     }
+  });
+
+  // Board-level silkscreen graphics (lines, arcs, circles, rects, polygons)
+  (PCB.silks || []).forEach(sg => {
+    const parent = sg[1] === 0 ? gFSilk : gBSilk;
+    const stroke = sg[1] === 0 ? "#f8fafc" : "#cbd5e1";
+    if (sg[0] === "L") el("line", { x1: sg[2], y1: sg[3], x2: sg[4], y2: sg[5], stroke, "stroke-width": 0.14, "stroke-linecap": "round" }, parent);
+    else if (sg[0] === "A") el("path", { d: arcPath(sg[2], sg[3], sg[4], sg[5], sg[6], sg[7]), fill: "none", stroke, "stroke-width": 0.14, "stroke-linecap": "round" }, parent);
+    else if (sg[0] === "C") el("circle", { cx: sg[2], cy: sg[3], r: sg[4], fill: "none", stroke, "stroke-width": 0.14 }, parent);
+    else if (sg[0] === "R") el("rect", { x: Math.min(sg[2],sg[4]), y: Math.min(sg[3],sg[5]), width: Math.abs(sg[4]-sg[2]), height: Math.abs(sg[5]-sg[3]), fill: "none", stroke, "stroke-width": 0.14 }, parent);
+    else if (sg[0] === "F") el("polygon", { points: flatToPoints(sg[2]), fill: stroke, stroke: "none", "shape-rendering": "geometricPrecision" }, parent);
   });
 
   // Board texts
@@ -950,6 +1393,10 @@ function buildPcb() {
     updatePcbHud();
   });
   pcbSvg.addEventListener("click", ev => {
+    if (pcbSvg.dataset.justDragged === "1") {
+      pcbSvg.dataset.justDragged = "";
+      return;
+    }
     if (state.pinMode) {
       const pt = svgPt(pcbSvg, ev);
       let mx = pt.x, my = pt.y;
@@ -965,23 +1412,56 @@ function buildPcb() {
   applyViewBox(pcbSvg, state.pcbView);
 }
 
+function renderFlowLegends() {
+  ["schFlowLegend", "pcbFlowLegend"].forEach(id => {
+    const box = document.getElementById(id);
+    if (!box) return;
+    if (!state.flowOn || !FLOW.channels.length) {
+      box.classList.add("hidden");
+      return;
+    }
+    box.classList.remove("hidden");
+    box.innerHTML = `<strong style="margin-right:2px;">Flow:</strong>`;
+    FLOW.channels.forEach(ch => {
+      const lbl = document.createElement("label");
+      lbl.className = "flow-legend-item";
+      lbl.title = ch.desc;
+      lbl.innerHTML = `<input type="checkbox" ${state.flowChannels[ch.id] ? "checked" : ""} /><span class="flow-swatch" style="background:${ch.color}"></span><span style="color:${ch.color};font-weight:600">${ch.label.split(" ")[0]}</span>`;
+      lbl.querySelector("input").addEventListener("change", e => {
+        state.flowChannels[ch.id] = e.target.checked;
+        renderPcbFlowLayer();
+        renderSchematic();
+        renderFlowLegends();
+        updateHighlights();
+      });
+      box.appendChild(lbl);
+    });
+  });
+}
+
 function renderPcbFlowLayer() {
   const g = document.getElementById("pcbFlowLayer");
   if (!g) return;
   g.innerHTML = "";
   g.style.display = state.flowOn ? "" : "none";
   if (!state.flowOn) return;
+  const isMir = state.pcbMode === "bottom";
   FLOW.channels.forEach(ch => {
     if (!state.flowChannels[ch.id]) return;
     ch.pcb_segs.forEach(s => {
+      // Only show flow on currently visible copper layers (Top -> F.Cu, Bottom -> B.Cu, X-Ray -> all checked)
+      const lid = s.length > 4 ? s[4] : null;
+      if (lid !== null && lid !== undefined && !state.layers.cu[lid]) return;
       el("line", { x1: s[0], y1: s[1], x2: s[2], y2: s[3], stroke: ch.color, "stroke-width": 0.9, class: "flow-dash", opacity: 0.95 }, g);
     });
     (ch.annotations || []).forEach(a => {
-      const bg = el("rect", { x: a.x - 9, y: a.y - 2.3, width: 18, height: 2.8, rx: 0.6, fill: "rgba(10,13,18,0.88)", stroke: ch.color, "stroke-width": 0.18 }, g);
+      if (a.lid !== null && a.lid !== undefined && !state.layers.cu[a.lid]) return;
+      const ag = el("g", { transform: isMir ? `translate(${a.x},${a.y}) scale(-1,1) translate(${-a.x},${-a.y})` : "" }, g);
+      el("rect", { x: a.x - 9.5, y: a.y - 2.3, width: 19, height: 2.8, rx: 0.6, fill: "rgba(10,13,18,0.88)", stroke: ch.color, "stroke-width": 0.18 }, ag);
       const tx = el("text", {
         x: a.x, y: a.y - 0.5, fill: ch.color, "font-size": 1.25, "font-weight": "700",
-        "text-anchor": "middle", "font-family": "var(--mono)", class: "finding-pin-txt"
-      }, g);
+        "text-anchor": "middle", "font-family": "var(--mono)"
+      }, ag);
       tx.textContent = a.text;
     });
   });
@@ -999,24 +1479,33 @@ function renderPcbFindingPins() {
       px = fp.x; py = fp.y;
     }
     if (px == null || py == null) return;
+    const isSel = state.selectedFindingId === f.id;
     const col = f.sev === "high" ? "#ef4444" : (f.sev === "med" ? "#f59e0b" : "#38bdf8");
-    const pg = el("g", { transform: `translate(${px},${py})`, style: "cursor:pointer" }, g);
-    el("circle", { r: 1.5, fill: col, stroke: "#0f172a", "stroke-width": 0.25 }, pg);
+    const pg = el("g", { transform: `translate(${px},${py})`, style: "cursor:pointer", "data-finding-id": f.id }, g);
+    // Generous transparent hit target for effortless clicking
+    el("circle", { r: 2.8, fill: "transparent" }, pg);
+    if (isSel) {
+      el("circle", { r: 2.4, fill: "rgba(250,204,21,0.25)", stroke: "#facc15", "stroke-width": 0.45, class: "hl-pulse" }, pg);
+    }
+    el("circle", { r: isSel ? 1.75 : 1.55, fill: col, stroke: isSel ? "#ffffff" : "#0f172a", "stroke-width": isSel ? 0.35 : 0.25 }, pg);
     const t = el("text", {
-      y: 0.45, fill: "#fff", "font-size": 1.35, "font-weight": "800",
+      y: 0.48, fill: "#fff", "font-size": 1.38, "font-weight": "800",
       "text-anchor": "middle", class: "finding-pin-txt",
       transform: isMir ? "scale(-1,1)" : ""
     }, pg);
     t.textContent = String(idx + 1);
-    pg.addEventListener("click", ev => { ev.stopPropagation(); selectFinding(f.id); });
-    pg.addEventListener("mouseenter", () => setPcbHover(`#${idx+1} [${f.tag}]: ${f.title}`));
+    pg.addEventListener("click", ev => {
+      ev.stopPropagation();
+      selectFinding(f.id, "pin");
+    });
+    pg.addEventListener("mouseenter", () => setPcbHover(`Pin #${idx+1} [${f.tag}]: ${f.title} (click to open)`));
   });
 }
 
 function setPcbHover(msg) { pcbHud.dataset.hover = msg; updatePcbHud(); }
 function updatePcbHud() {
   const c = pcbHud.dataset.coords || "";
-  const h = state.pinMode ? "PIN MODE: Click anywhere on PCB to drop a review note" : (pcbHud.dataset.hover || "Click any part or track to cross-probe");
+  const h = state.pinMode ? "PIN MODE: Click anywhere on PCB to drop a review note" : (pcbHud.dataset.hover || "Click any part, track, or finding pin to inspect");
   pcbHud.textContent = c ? `${c}  |  ${h}` : h;
 }
 
@@ -1067,6 +1556,7 @@ function applyPcbLayers() {
   if (fs) fs.style.display = (state.layers.cu[frontId] && state.layers.silk) ? "" : "none";
   if (bs) bs.style.display = (state.layers.cu[backId] && state.layers.silk) ? "" : "none";
   if (pf) pf.style.display = state.layers.pins ? "" : "none";
+  if (state.flowOn) renderPcbFlowLayer();
 }
 
 function toggleFlow(force) {
@@ -1076,6 +1566,7 @@ function toggleFlow(force) {
   const sf = document.getElementById("schFlowLayer");
   if (sf) sf.style.display = state.flowOn ? "" : "none";
   renderPcbFlowLayer();
+  renderFlowLegends();
 }
 
 // ==================== CROSS-PROBING ====================
@@ -1128,15 +1619,17 @@ function updateHighlights() {
   const pcbHl = document.getElementById("pcbHighlight");
   if (pcbHl) {
     pcbHl.innerHTML = "";
-    pcbNetEls.forEach(({ node, net, kind, col }) => {
-      const active = hlNets.size && hlNets.has(net);
+    pcbNetEls.forEach(({ node, net, kind, col, baseOp }) => {
+      const active = hlNets.size && net && hlNets.has(net);
       if (active) {
         if (kind === "track") { node.setAttribute("stroke", "#facc15"); node.setAttribute("opacity", "1"); }
-        else if (kind === "zone") { node.setAttribute("fill", "#facc15"); node.setAttribute("fill-opacity", "0.42"); node.setAttribute("stroke", "#facc15"); }
+        else if (kind === "zone") { node.setAttribute("fill", "#facc15"); node.setAttribute("fill-opacity", "0.52"); node.setAttribute("stroke", "none"); }
+        else if (kind === "teardrop") { node.setAttribute("fill", "#facc15"); node.setAttribute("fill-opacity", "1"); }
         else { node.setAttribute("stroke", "#facc15"); node.setAttribute("stroke-width", "0.28"); }
       } else {
         if (kind === "track") { node.setAttribute("stroke", col); node.setAttribute("opacity", hlNets.size ? "0.24" : "0.9"); }
-        else if (kind === "zone") { node.setAttribute("fill", col); node.setAttribute("fill-opacity", "0.24"); node.setAttribute("stroke", col); }
+        else if (kind === "zone") { node.setAttribute("fill", col); node.setAttribute("fill-opacity", hlNets.size ? "0.14" : String(baseOp ?? 0.34)); node.setAttribute("stroke", "none"); }
+        else if (kind === "teardrop") { node.setAttribute("fill", col); node.setAttribute("fill-opacity", hlNets.size ? "0.24" : "0.9"); }
         else { node.setAttribute("stroke", "#ffffff44"); node.setAttribute("stroke-width", "0.06"); }
       }
     });
@@ -1151,6 +1644,7 @@ function updateHighlights() {
       el("circle", { cx: fObj.x, cy: fObj.y, r: 3.0, fill: "rgba(250,204,21,0.22)", stroke: "#facc15", class: "hl-pulse" }, pcbHl);
     }
   }
+  renderPcbFindingPins();
 
   // Inspector bar
   const box = document.getElementById("inspectorContent");
@@ -1178,6 +1672,10 @@ function updateHighlights() {
     box.innerHTML = `<span style="color:var(--muted);">Click any component, wire, pad, track, or finding pin to cross-probe Schematic ↔ PCB ↔ 3D.</span>`;
   }
 
+  const hasSel = Boolean(state.selectedRef || state.selectedNet || state.selectedRefsBatch.length || state.selectedFindingId);
+  document.getElementById("btnClear")?.classList.toggle("hidden", !hasSel);
+
+  if (typeof mark3dDirty === "function") mark3dDirty(true);
   if (state.tab === "view3d") draw3d();
 }
 
@@ -1186,8 +1684,8 @@ function selectComponent(ref, source) {
   state.selectedNet = null;
   state.selectedRefsBatch = [];
   state.selectedFindingId = null;
-  document.getElementById("compSelect").value = fpByRef.has(ref) ? ref : "";
-  document.getElementById("netSelect").value = "";
+  if (compComboCtrl) compComboCtrl.setValue(fpByRef.has(ref) ? ref : "");
+  if (netComboCtrl) netComboCtrl.setValue("");
   renderFindingDetail();
 
   // Switch schematic sheet if part lives on another sheet
@@ -1203,7 +1701,7 @@ function selectComponent(ref, source) {
   if (fp) {
     if (fp.s === 0 && state.pcbMode === "bottom") applyPcbMode("top");
     if (fp.s === 1 && state.pcbMode === "top") applyPcbMode("bottom");
-    if (source !== "pcb") focusPcbAt(fp.x, fp.y, 20);
+    if (source !== "pcb" && source !== "3d") focusPcbAt(fp.x, fp.y, 20);
   }
   const arr = schSymNodes.get(ref);
   if (arr && arr.length && source !== "sch") {
@@ -1218,8 +1716,8 @@ function selectNet(net) {
   state.selectedRef = null;
   state.selectedRefsBatch = [];
   state.selectedFindingId = null;
-  document.getElementById("compSelect").value = "";
-  document.getElementById("netSelect").value = allNets.has(net) ? net : "";
+  if (compComboCtrl) compComboCtrl.setValue("");
+  if (netComboCtrl) netComboCtrl.setValue(allNets.has(net) ? net : "");
   renderFindingDetail();
   updateHighlights();
 }
@@ -1229,22 +1727,25 @@ function selectBatch(refs, nets = []) {
   state.selectedNet = nets[0] || null;
   state.selectedRefsBatch = refs;
   state.selectedFindingId = null;
-  switchTab("viewSplit");
+  if (compComboCtrl) compComboCtrl.setValue("");
+  if (netComboCtrl) netComboCtrl.setValue(nets[0] || "");
+  switchTab("viewSplit", state.splitLayout === "sch" ? "split" : state.splitLayout);
   renderFindingDetail();
   updateHighlights();
 }
 
 function jumpToPcbPoint(x, y, layer, net, refs) {
-  switchTab("viewSplit");
+  switchTab("viewSplit", state.splitLayout === "sch" ? "split" : state.splitLayout);
   if (layer && layer.includes("B.Cu")) applyPcbMode("bottom");
   else if (layer && layer.includes("F.Cu")) applyPcbMode("top");
   state.selectedNet = net || null;
   state.selectedRefsBatch = refs || [];
   state.selectedRef = (refs && refs.length === 1) ? refs[0] : null;
   state.selectedFindingId = null;
+  if (compComboCtrl) compComboCtrl.setValue(state.selectedRef || "");
+  if (netComboCtrl) netComboCtrl.setValue(state.selectedNet || "");
   if (x != null && y != null) {
     focusPcbAt(x, y, 22);
-    // Also place a temporary crosshair
     updateHighlights();
     const hl = document.getElementById("pcbHighlight");
     if (hl) el("circle", { cx: x, cy: y, r: 2.6, fill: "rgba(239,68,68,0.22)", stroke: "#ef4444", class: "hl-pulse" }, hl);
@@ -1253,25 +1754,34 @@ function jumpToPcbPoint(x, y, layer, net, refs) {
   }
 }
 
-function selectFinding(id) {
+function selectFinding(id, source) {
   const f = state.findings.find(x => x.id === id);
   if (!f) return;
   state.selectedFindingId = id;
   state.selectedRef = (f.refs && f.refs.length === 1) ? f.refs[0] : null;
   state.selectedRefsBatch = (f.refs && f.refs.length > 1) ? f.refs : [];
   state.selectedNet = (f.nets && f.nets.length) ? f.nets[0] : null;
-  if (state.tab !== "viewSplit") switchTab("viewSplit");
+  if (compComboCtrl) compComboCtrl.setValue(state.selectedRef || "");
+  if (netComboCtrl) netComboCtrl.setValue(state.selectedNet || "");
+  if (state.tab !== "viewSplit") switchTab("viewSplit", state.splitLayout === "sch" ? "split" : state.splitLayout);
   if (f.sheet && SCH && f.sheet !== state.sheetId) {
     state.sheetId = f.sheet;
     document.getElementById("sheetSelect").value = String(f.sheet);
     renderSchematic();
   }
-  if (f.side && ["top","bottom","xray"].includes(f.side)) applyPcbMode(f.side);
+  if (f.side && ["top","bottom","xray"].includes(f.side) && source !== "pin") applyPcbMode(f.side);
   let px = f.x, py = f.y;
   if ((px == null || py == null) && f.refs && f.refs.length && fpByRef.has(f.refs[0])) {
     px = fpByRef.get(f.refs[0]).x; py = fpByRef.get(f.refs[0]).y;
   }
-  if (px != null && py != null) focusPcbAt(px, py, 24);
+  if (px != null && py != null && source !== "pin") focusPcbAt(px, py, 24);
+  // Always unhide findings drawer when selecting a finding or clicking a pin
+  const drawer = document.getElementById("findingsDrawer");
+  if (drawer && drawer.classList.contains("hidden")) {
+    drawer.classList.remove("hidden");
+    const btnT = document.getElementById("btnToggleFindings");
+    if (btnT) btnT.textContent = "Hide Findings ▾";
+  }
   renderFindingDetail();
   updateHighlights();
 }
@@ -1279,8 +1789,8 @@ function selectFinding(id) {
 function clearSelection() {
   state.selectedRef = null; state.selectedNet = null;
   state.selectedRefsBatch = []; state.selectedFindingId = null;
-  document.getElementById("compSelect").value = "";
-  document.getElementById("netSelect").value = "";
+  if (compComboCtrl) compComboCtrl.setValue("");
+  if (netComboCtrl) netComboCtrl.setValue("");
   renderFindingDetail();
   updateHighlights();
 }
@@ -1301,9 +1811,165 @@ function focusSchAt(sx, sy, w) {
   applyViewBox(schSvg, state.schView);
 }
 
-// ==================== 3D INTERACTIVE BOARD VIEWER ====================
+// ==================== 3D INTERACTIVE BOARD VIEWER (WebGL + 360° Quaternion + Pan) ====================
 const canvas3d = document.getElementById("canvas3d");
-const ctx3d = canvas3d.getContext("2d");
+const labels3dEl = document.getElementById("labels3d");
+
+// Unit quaternion helpers [x, y, z, w]
+function qAxis(ax, ay, az, rad) {
+  const s = Math.sin(rad * 0.5), c = Math.cos(rad * 0.5);
+  return [ax * s, ay * s, az * s, c];
+}
+function qMul(a, b) {
+  return [
+    a[3]*b[0] + a[0]*b[3] + a[1]*b[2] - a[2]*b[1],
+    a[3]*b[1] - a[0]*b[2] + a[1]*b[3] + a[2]*b[0],
+    a[3]*b[2] + a[0]*b[1] - a[1]*b[0] + a[2]*b[3],
+    a[3]*b[3] - a[0]*b[0] - a[1]*b[1] - a[2]*b[2],
+  ];
+}
+function qNorm(q) {
+  const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+  return [q[0]/l, q[1]/l, q[2]/l, q[3]/l];
+}
+function qToMat3(q) {
+  const [x, y, z, w] = q;
+  const xx = x*x, yy = y*y, zz = z*z, xy = x*y, xz = x*z, yz = y*z, wx = w*x, wy = w*y, wz = w*z;
+  return [
+    1 - 2*(yy + zz), 2*(xy - wz),     2*(xz + wy),
+    2*(xy + wz),     1 - 2*(xx + zz), 2*(yz - wx),
+    2*(xz - wy),     2*(yz + wx),     1 - 2*(xx + yy),
+  ];
+}
+function m4Perspective(fovRad, aspect, near, far) {
+  const f = 1 / Math.tan(fovRad * 0.5);
+  const nf = 1 / (near - far);
+  return new Float32Array([
+    f / aspect, 0, 0, 0,
+    0, f, 0, 0,
+    0, 0, (far + near) * nf, -1,
+    0, 0, 2 * far * near * nf, 0,
+  ]);
+}
+function m4Mul(a, b) {
+  const out = new Float32Array(16);
+  for (let c = 0; c < 4; c++) {
+    for (let r = 0; r < 4; r++) {
+      out[c*4 + r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+    }
+  }
+  return out;
+}
+
+function set3dPreset(name) {
+  state.cam3d.panX = 0;
+  state.cam3d.panY = 0;
+  if (name === "top") {
+    state.cam3d.q = [0, 0, 0, 1];
+  } else if (name === "bottom") {
+    state.cam3d.q = qAxis(0, 1, 0, Math.PI);
+  } else if (name === "isoBot") {
+    const flip = qAxis(0, 1, 0, Math.PI);
+    const tilt = qAxis(1, 0, 0, -0.84);
+    const spin = qAxis(0, 0, 1, 0.45);
+    state.cam3d.q = qNorm(qMul(tilt, qMul(spin, flip)));
+  } else if (name === "edge") {
+    const tilt = qAxis(1, 0, 0, -1.42);
+    const spin = qAxis(0, 0, 1, 0.16);
+    state.cam3d.q = qNorm(qMul(tilt, spin));
+  } else {
+    // isoTop default
+    const tilt = qAxis(1, 0, 0, -0.84);
+    const spin = qAxis(0, 0, 1, -0.45);
+    state.cam3d.q = qNorm(qMul(tilt, spin));
+  }
+}
+
+function rotate3dTrackball(dxRad, dyRad) {
+  // Unconstrained 360° screen-space rotation around Y (horiz drag) and X (vert drag)
+  const qx = qAxis(1, 0, 0, dyRad);
+  const qy = qAxis(0, 1, 0, dxRad);
+  state.cam3d.q = qNorm(qMul(qx, qMul(qy, state.cam3d.q)));
+}
+
+function hexToRgb01(hex) {
+  const h = (hex || "#888888").replace("#", "");
+  const n = parseInt(h.length === 3 ? h.split("").map(c => c + c).join("") : h.slice(0, 6), 16);
+  if (Number.isNaN(n)) return [0.5, 0.5, 0.5];
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
+// Ear-clipping triangulation for arbitrary simple 2D polygon (CCW in wx,wy)
+function triangulatePoly2D(pts) {
+  const n = pts.length;
+  if (n < 3) return [];
+  let area = 0;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n];
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  const poly = area >= 0 ? pts.slice() : pts.slice().reverse();
+  const idx = poly.map((_, i) => i);
+  const tris = [];
+  const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const ptInTri = (p, a, b, c) => {
+    const c1 = cross(a, b, p), c2 = cross(b, c, p), c3 = cross(c, a, p);
+    return c1 >= -1e-6 && c2 >= -1e-6 && c3 >= -1e-6;
+  };
+  let guard = n * n + 10;
+  while (idx.length > 3 && guard-- > 0) {
+    let clipped = false;
+    for (let i = 0; i < idx.length; i++) {
+      const i0 = idx[(i + idx.length - 1) % idx.length];
+      const i1 = idx[i];
+      const i2 = idx[(i + 1) % idx.length];
+      const a = poly[i0], b = poly[i1], c = poly[i2];
+      if (cross(a, b, c) <= 1e-6) continue;
+      let anyInside = false;
+      for (let j = 0; j < idx.length; j++) {
+        const k = idx[j];
+        if (k === i0 || k === i1 || k === i2) continue;
+        if (ptInTri(poly[k], a, b, c)) { anyInside = true; break; }
+      }
+      if (!anyInside) {
+        tris.push([a, b, c]);
+        idx.splice(i, 1);
+        clipped = true;
+        break;
+      }
+    }
+    if (!clipped) break;
+  }
+  if (idx.length === 3) tris.push([poly[idx[0]], poly[idx[1]], poly[idx[2]]]);
+  return tris;
+}
+
+const r3d = {
+  gl: null,
+  ctx2d: null,
+  progSolid: null,
+  progTex: null,
+  bufOpaque: null,
+  bufAlpha: null,
+  bufTopSkin: null,
+  bufBotSkin: null,
+  cntOpaque: 0,
+  cntAlpha: 0,
+  cntTopSkin: 0,
+  cntBotSkin: 0,
+  texTop: null,
+  texBot: null,
+  geomDirty: true,
+  texDirty: true,
+  pickBoxes: [],
+  lastMVP: null,
+  lastVP: null,
+};
+
+function mark3dDirty(rebuildTextures = false) {
+  r3d.geomDirty = true;
+  if (rebuildTextures) r3d.texDirty = true;
+}
 
 function init3dRenders() {
   const grid = document.getElementById("wrap3dRenders");
@@ -1322,185 +1988,986 @@ function init3dRenders() {
   });
 }
 
-function draw3d() {
-  if (!PCB || !ctx3d) return;
-  const dpr = window.devicePixelRatio || 1;
-  const rect = canvas3d.getBoundingClientRect();
-  if (rect.width < 10 || rect.height < 10) return;
-  canvas3d.width = Math.round(rect.width * dpr);
-  canvas3d.height = Math.round(rect.height * dpr);
-  ctx3d.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx3d.clearRect(0, 0, rect.width, rect.height);
+function compileGlProgram(gl, vsSrc, fsSrc) {
+  const mk = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(s));
+      return null;
+    }
+    return s;
+  };
+  const vs = mk(gl.VERTEX_SHADER, vsSrc);
+  const fs = mk(gl.FRAGMENT_SHADER, fsSrc);
+  if (!vs || !fs) return null;
+  const p = gl.createProgram();
+  gl.attachShader(p, vs);
+  gl.attachShader(p, fs);
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    console.error(gl.getProgramInfoLog(p));
+    return null;
+  }
+  return p;
+}
 
+function init3dEngine() {
+  set3dPreset("isoTop");
+  if (!PCB) return;
+  let gl = null;
+  try {
+    gl = canvas3d.getContext("webgl", { antialias: true, alpha: true, preserveDrawingBuffer: false }) ||
+         canvas3d.getContext("experimental-webgl", { antialias: true, alpha: true });
+  } catch (_) {}
+  if (!gl) {
+    r3d.ctx2d = canvas3d.getContext("2d");
+    return;
+  }
+  r3d.gl = gl;
+
+  const vsSolid = `
+    attribute vec3 aPos;
+    attribute vec3 aNorm;
+    attribute vec4 aCol;
+    attribute float aSpec;
+    uniform mat4 uMVP;
+    uniform mat3 uNormMat;
+    varying vec3 vN;
+    varying vec4 vCol;
+    varying float vSpec;
+    void main() {
+      vN = normalize(uNormMat * aNorm);
+      vCol = aCol;
+      vSpec = aSpec;
+      gl_Position = uMVP * vec4(aPos, 1.0);
+    }
+  `;
+  const fsSolid = `
+    precision mediump float;
+    varying vec3 vN;
+    varying vec4 vCol;
+    varying float vSpec;
+    void main() {
+      vec3 N = normalize(vN);
+      if (!gl_FrontFacing) N = -N;
+      vec3 L1 = normalize(vec3(0.45, 0.58, 0.72));
+      vec3 L2 = normalize(vec3(-0.62, -0.35, 0.48));
+      vec3 L3 = normalize(vec3(0.05, -0.55, -0.78));
+      vec3 V = vec3(0.0, 0.0, 1.0);
+      float d1 = max(dot(N, L1), 0.0);
+      float d2 = max(dot(N, L2), 0.0);
+      float d3 = max(dot(N, L3), 0.0);
+      float hemi = 0.5 + 0.5 * N.y;
+      vec3 amb = mix(vec3(0.24, 0.26, 0.30), vec3(0.40, 0.42, 0.46), hemi);
+      vec3 H1 = normalize(L1 + V);
+      vec3 H2 = normalize(L2 + V);
+      float shin = mix(14.0, 54.0, vSpec);
+      float sp = pow(max(dot(N, H1), 0.0), shin) * 0.55 + pow(max(dot(N, H2), 0.0), shin) * 0.22;
+      vec3 lit = vCol.rgb * (amb + d1 * 0.72 + d2 * 0.26 + d3 * 0.14) + vec3(1.0, 0.99, 0.96) * sp * (0.12 + 0.75 * vSpec);
+      gl_FragColor = vec4(min(lit, vec3(1.0)), vCol.a);
+    }
+  `;
+
+  const vsTex = `
+    attribute vec3 aPos;
+    attribute vec3 aNorm;
+    attribute vec2 aUV;
+    uniform mat4 uMVP;
+    uniform mat3 uNormMat;
+    varying vec3 vN;
+    varying vec2 vUV;
+    void main() {
+      vN = normalize(uNormMat * aNorm);
+      vUV = aUV;
+      gl_Position = uMVP * vec4(aPos, 1.0);
+    }
+  `;
+  const fsTex = `
+    precision mediump float;
+    uniform sampler2D uTex;
+    varying vec3 vN;
+    varying vec2 vUV;
+    void main() {
+      vec4 tex = texture2D(uTex, vUV);
+      if (tex.a < 0.05) discard;
+      vec3 N = normalize(vN);
+      if (!gl_FrontFacing) N = -N;
+      vec3 L1 = normalize(vec3(0.45, 0.58, 0.72));
+      vec3 L2 = normalize(vec3(-0.62, -0.35, 0.48));
+      vec3 V = vec3(0.0, 0.0, 1.0);
+      float d1 = max(dot(N, L1), 0.0);
+      float d2 = max(dot(N, L2), 0.0);
+      vec3 H1 = normalize(L1 + V);
+      float sp = pow(max(dot(N, H1), 0.0), 28.0) * 0.16;
+      vec3 lit = tex.rgb * (0.38 + d1 * 0.62 + d2 * 0.22) + vec3(sp);
+      gl_FragColor = vec4(min(lit, vec3(1.0)), tex.a);
+    }
+  `;
+
+  r3d.progSolid = compileGlProgram(gl, vsSolid, fsSolid);
+  r3d.progTex = compileGlProgram(gl, vsTex, fsTex);
+  r3d.bufOpaque = gl.createBuffer();
+  r3d.bufAlpha = gl.createBuffer();
+  r3d.bufTopSkin = gl.createBuffer();
+  r3d.bufBotSkin = gl.createBuffer();
+  r3d.texTop = gl.createTexture();
+  r3d.texBot = gl.createTexture();
+}
+
+function canvasArc3pt(ctx, x1, y1, xm, ym, x2, y2) {
+  const d = 2 * (x1*(ym-y2) + xm*(y2-y1) + x2*(y1-ym));
+  if (Math.abs(d) < 1e-5) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); return; }
+  const ux = ((x1*x1+y1*y1)*(ym-y2) + (xm*xm+ym*ym)*(y2-y1) + (x2*x2+y2*y2)*(y1-ym)) / d;
+  const uy = ((x1*x1+y1*y1)*(x2-xm) + (xm*xm+ym*ym)*(x1-x2) + (x2*x2+y2*y2)*(xm-x1)) / d;
+  const r = Math.hypot(x1-ux, y1-uy);
+  const a1 = Math.atan2(y1-uy, x1-ux), a2 = Math.atan2(y2-uy, x2-ux);
+  const cross = (xm-x1)*(y2-y1) - (ym-y1)*(x2-x1);
+  const ccw = cross < 0;
+  ctx.beginPath();
+  ctx.arc(ux, uy, r, a1, a2, ccw);
+  ctx.stroke();
+}
+
+// Bake high-resolution Top/Bottom PCB face textures (soldermask + copper + ENIG/HASL pads + silkscreen + holes)
+function buildBoardFaceCanvas(side) {
+  const [bx0, by0, bx1, by1] = PCB.bbox;
+  const bw = Math.max(1, bx1 - bx0), bh = Math.max(1, by1 - by0);
+  const maxDim = 2560;
+  const ppm = Math.min(36, maxDim / Math.max(bw, bh));
+  const w = Math.max(128, Math.round(bw * ppm));
+  const h = Math.max(128, Math.round(bh * ppm));
+
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const ctx = c.getContext("2d");
+
+  const tx = x => (x - bx0) * ppm;
+  const ty = y => (y - by0) * ppm;
+
+  // 1. Soldermask base
+  const maskHex = (PCB.stackup && PCB.stackup.mask_hex) || "#1a1d21";
+  ctx.fillStyle = maskHex;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle satin micro-weave grain so flat mask doesn't look plastic
+  const maskRgb = hexToRgb01(maskHex);
+  const isDarkMask = (maskRgb[0] + maskRgb[1] + maskRgb[2]) < 1.1;
+  ctx.strokeStyle = isDarkMask ? "rgba(255,255,255,0.025)" : "rgba(0,0,0,0.03)";
+  ctx.lineWidth = 1;
+  const step = Math.max(6, Math.round(ppm * 0.8));
+  for (let gx = 0; gx < w; gx += step) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke(); }
+  for (let gy = 0; gy < h; gy += step) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke(); }
+
+  const lid = side === 0
+    ? (PCB.layers.find(l => l.name === "F.Cu")?.id ?? 0)
+    : (PCB.layers.find(l => l.name === "B.Cu")?.id ?? (PCB.layers.length - 1));
+
+  // 2. Copper Zones & Routed Tracks (subtle mask-covered copper relief or bright copper overlay)
+  const zoneCol = state.cam3d.showTracks
+    ? (isDarkMask ? "rgba(180,126,72,0.22)" : "rgba(160,110,60,0.24)")
+    : (isDarkMask ? "rgba(255,255,255,0.055)" : "rgba(0,0,0,0.06)");
+  const trackCol = state.cam3d.showTracks
+    ? (isDarkMask ? "rgba(218,156,88,0.62)" : "rgba(190,128,64,0.62)")
+    : (isDarkMask ? "rgba(255,255,255,0.11)" : "rgba(0,0,0,0.10)");
+
+  // Regular copper pours first (no stroke so KiCad keyhole bridges stay completely invisible)
+  PCB.zones.forEach(z => {
+    if (z[0] !== lid || z[3]) return;
+    const isHl = state.selectedNet && z[1] && z[1] === state.selectedNet;
+    const flat = z[2];
+    ctx.beginPath();
+    for (let i = 0; i < flat.length; i += 2) {
+      const px = tx(flat[i]), py = ty(flat[i+1]);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = isHl ? "rgba(250,204,21,0.58)" : zoneCol;
+    ctx.fill();
+  });
+
+  // KiCad 9 teardrop fillets seamlessly matching track copper
+  PCB.zones.forEach(z => {
+    if (z[0] !== lid || !z[3]) return;
+    const isHl = state.selectedNet && z[1] && z[1] === state.selectedNet;
+    const flat = z[2];
+    ctx.beginPath();
+    for (let i = 0; i < flat.length; i += 2) {
+      const px = tx(flat[i]), py = ty(flat[i+1]);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = isHl ? "#facc15" : trackCol;
+    ctx.fill();
+  });
+
+  ctx.lineCap = "round";
+  PCB.tracks.forEach(t => {
+    if (t[0] !== lid) return;
+    const isHl = state.selectedNet && t[1] === state.selectedNet;
+    ctx.strokeStyle = isHl ? "#facc15" : trackCol;
+    ctx.lineWidth = Math.max(1.1, t[2] * ppm);
+    ctx.beginPath();
+    ctx.moveTo(tx(t[3]), ty(t[4]));
+    ctx.lineTo(tx(t[5]), ty(t[6]));
+    ctx.stroke();
+  });
+
+  // 3. Metallic Pads (ENIG Gold or HASL Silver)
+  const finish = ((PCB.stackup && PCB.stackup.finish) || "").toLowerCase();
+  const isSilver = finish.includes("hasl") || finish.includes("tin") || finish.includes("silver");
+  const padFill = isSilver ? "#cbd5e1" : "#deb85a";
+  const padRim = isSilver ? "#f1f5f9" : "#f5dc93";
+
+  PCB.fps.forEach(fp => {
+    fp.p.forEach(p => {
+      const [pnum, tc, sc, px, py, pw, ph, pang, dr, net] = p;
+      if (tc === 2) return;
+      if (tc === 0 && fp.s !== side) return;
+      const isHl = state.selectedNet && net === state.selectedNet;
+      ctx.save();
+      ctx.fillStyle = isHl ? "#fde047" : padFill;
+      ctx.strokeStyle = isHl ? "#ffffff" : padRim;
+      ctx.lineWidth = Math.max(0.8, 0.06 * ppm);
+      if (sc === 2 && p[12]) {
+        const flat = p[12];
+        ctx.beginPath();
+        for (let i = 0; i < flat.length; i += 2) {
+          if (i === 0) ctx.moveTo(tx(flat[i]), ty(flat[i+1]));
+          else ctx.lineTo(tx(flat[i]), ty(flat[i+1]));
+        }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (sc === 1) {
+        ctx.beginPath();
+        ctx.arc(tx(px), ty(py), Math.max(1.2, (pw * 0.5) * ppm), 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      } else {
+        ctx.translate(tx(px), ty(py));
+        ctx.rotate(-pang * Math.PI / 180);
+        const rw = Math.max(1.5, pw * ppm), rh = Math.max(1.5, ph * ppm);
+        let rFrac = 0.04;
+        if (sc === 3) rFrac = 0.5;
+        else if (sc === 4) rFrac = typeof p[12] === "number" ? p[12] : 0.25;
+        const rr = Math.min(rw, rh) * rFrac;
+        ctx.beginPath();
+        ctx.moveTo(-rw/2 + rr, -rh/2);
+        ctx.arcTo(rw/2, -rh/2, rw/2, rh/2, rr);
+        ctx.arcTo(rw/2, rh/2, -rw/2, rh/2, rr);
+        ctx.arcTo(-rw/2, rh/2, -rw/2, -rh/2, rr);
+        ctx.arcTo(-rw/2, -rh/2, rw/2, -rh/2, rr);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+    });
+  });
+
+  // 4. Vias
+  PCB.vias.forEach(v => {
+    const [net, vx, vy, sz, dr] = v;
+    const isHl = state.selectedNet && net === state.selectedNet;
+    ctx.fillStyle = isHl ? "#fde047" : padFill;
+    ctx.beginPath(); ctx.arc(tx(vx), ty(vy), Math.max(1.4, (sz/2) * ppm), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#090c10";
+    ctx.beginPath(); ctx.arc(tx(vx), ty(vy), Math.max(0.8, (dr/2) * ppm), 0, Math.PI * 2); ctx.fill();
+  });
+
+  // 5. Crisp Silkscreen (component outlines, arcs, logos, board graphics, refdes, board text)
+  if (state.cam3d.showSilk) {
+    const silkCol = isDarkMask ? "rgba(244,247,251,0.94)" : "rgba(15,23,42,0.88)";
+    ctx.strokeStyle = silkCol;
+    ctx.fillStyle = silkCol;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    PCB.fps.forEach(fp => {
+      if (fp.s !== side) return;
+      const tpl = PCB.tpls[fp.l] || [];
+      if (tpl.length) {
+        ctx.save();
+        ctx.translate(tx(fp.x), ty(fp.y));
+        ctx.rotate(-fp.a * Math.PI / 180);
+        ctx.lineWidth = Math.max(1.0, 0.14 * ppm);
+        tpl.forEach(g => {
+          if (g[1] !== 0) return; // SilkS only
+          if (g[0] === "L") {
+            ctx.beginPath(); ctx.moveTo(g[2]*ppm, g[3]*ppm); ctx.lineTo(g[4]*ppm, g[5]*ppm); ctx.stroke();
+          } else if (g[0] === "R") {
+            ctx.strokeRect(Math.min(g[2],g[4])*ppm, Math.min(g[3],g[5])*ppm, Math.abs(g[4]-g[2])*ppm, Math.abs(g[5]-g[3])*ppm);
+          } else if (g[0] === "C") {
+            ctx.beginPath(); ctx.arc(g[2]*ppm, g[3]*ppm, g[4]*ppm, 0, Math.PI*2);
+            if (g[4] < 0.25) ctx.fill(); else ctx.stroke();
+          } else if (g[0] === "A") {
+            canvasArc3pt(ctx, g[2]*ppm, g[3]*ppm, g[4]*ppm, g[5]*ppm, g[6]*ppm, g[7]*ppm);
+          } else if (g[0] === "F") {
+            const fl = g[2];
+            ctx.beginPath();
+            for (let i = 0; i < fl.length; i += 2) {
+              if (i === 0) ctx.moveTo(fl[i]*ppm, fl[i+1]*ppm); else ctx.lineTo(fl[i]*ppm, fl[i+1]*ppm);
+            }
+            ctx.closePath(); ctx.fill();
+          }
+        });
+        ctx.restore();
+      }
+      if (fp.lp) {
+        fp.lp.forEach(fl => {
+          ctx.beginPath();
+          for (let i = 0; i < fl.length; i += 2) {
+            if (i === 0) ctx.moveTo(tx(fl[i]), ty(fl[i+1])); else ctx.lineTo(tx(fl[i]), ty(fl[i+1]));
+          }
+          ctx.closePath(); ctx.fill();
+        });
+      }
+      if (fp.ri && !fp.ri[3]) {
+        const [rx, ry, rang] = fp.ri;
+        ctx.save();
+        ctx.translate(tx(rx), ty(ry));
+        if (side === 1) ctx.scale(-1, 1);
+        ctx.rotate((side === 1 ? rang : -rang) * Math.PI / 180);
+        ctx.font = `600 ${Math.max(7, Math.round(1.0 * ppm))}px ui-monospace, monospace`;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(fp.r, 0, 0);
+        ctx.restore();
+      }
+    });
+
+    // Board-level silkscreen graphics
+    ctx.lineWidth = Math.max(1.0, 0.14 * ppm);
+    (PCB.silks || []).forEach(sg => {
+      if (sg[1] !== side) return;
+      if (sg[0] === "L") {
+        ctx.beginPath(); ctx.moveTo(tx(sg[2]), ty(sg[3])); ctx.lineTo(tx(sg[4]), ty(sg[5])); ctx.stroke();
+      } else if (sg[0] === "A") {
+        canvasArc3pt(ctx, tx(sg[2]), ty(sg[3]), tx(sg[4]), ty(sg[5]), tx(sg[6]), ty(sg[7]));
+      } else if (sg[0] === "C") {
+        ctx.beginPath(); ctx.arc(tx(sg[2]), ty(sg[3]), sg[4]*ppm, 0, Math.PI*2); ctx.stroke();
+      } else if (sg[0] === "R") {
+        ctx.strokeRect(tx(Math.min(sg[2],sg[4])), ty(Math.min(sg[3],sg[5])), Math.abs(sg[4]-sg[2])*ppm, Math.abs(sg[5]-sg[3])*ppm);
+      } else if (sg[0] === "F") {
+        const fl = sg[2];
+        ctx.beginPath();
+        for (let i = 0; i < fl.length; i += 2) {
+          if (i === 0) ctx.moveTo(tx(fl[i]), ty(fl[i+1])); else ctx.lineTo(tx(fl[i]), ty(fl[i+1]));
+        }
+        ctx.closePath(); ctx.fill();
+      }
+    });
+
+    PCB.texts.forEach(gt => {
+      const [tside, txt, gx, gy, gang, gsz] = gt;
+      if (tside !== side) return;
+      ctx.save();
+      ctx.translate(tx(gx), ty(gy));
+      if (side === 1) ctx.scale(-1, 1);
+      ctx.rotate((side === 1 ? gang : -gang) * Math.PI / 180);
+      ctx.font = `${gsz > 1.3 ? "700" : "500"} ${Math.max(7, Math.round(gsz * 0.95 * ppm))}px ui-monospace, monospace`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(txt, 0, 0);
+      ctx.restore();
+    });
+  }
+
+  // 6. Drill Holes (PTH & NPTH) punched dark
+  PCB.fps.forEach(fp => {
+    fp.p.forEach(p => {
+      const [, tc, , px, py, , , , dr] = p;
+      if ((tc === 1 || tc === 2) && dr > 0) {
+        ctx.fillStyle = "#07090d";
+        ctx.beginPath(); ctx.arc(tx(px), ty(py), Math.max(1.2, (dr * 0.5) * ppm), 0, Math.PI * 2); ctx.fill();
+        if (tc === 2) {
+          ctx.strokeStyle = "#64748b";
+          ctx.lineWidth = Math.max(0.8, 0.08 * ppm);
+          ctx.stroke();
+        }
+      }
+    });
+  });
+
+  return c;
+}
+
+function uploadGlTex(gl, texObj, canvas) {
+  gl.bindTexture(gl.TEXTURE_2D, texObj);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+}
+
+// Geometry builder helpers (11 floats/vertex: px,py,pz, nx,ny,nz, r,g,b,a, spec)
+function pushTri(arr, a, b, c, n, rgba, spec) {
+  arr.push(
+    a[0], a[1], a[2], n[0], n[1], n[2], rgba[0], rgba[1], rgba[2], rgba[3], spec,
+    b[0], b[1], b[2], n[0], n[1], n[2], rgba[0], rgba[1], rgba[2], rgba[3], spec,
+    c[0], c[1], c[2], n[0], n[1], n[2], rgba[0], rgba[1], rgba[2], rgba[3], spec
+  );
+}
+function pushQuad(arr, a, b, c, d, rgba, spec) {
+  const ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
+  const vx = c[0]-a[0], vy = c[1]-a[1], vz = c[2]-a[2];
+  let nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
+  const nl = Math.hypot(nx, ny, nz) || 1;
+  const n = [nx/nl, ny/nl, nz/nl];
+  pushTri(arr, a, b, c, n, rgba, spec);
+  pushTri(arr, a, c, d, n, rgba, spec);
+}
+
+function addLocalBox(arr, cx, cy, angRad, lx, ly, w, d, z0, z1, rgba, spec) {
+  const zMin = Math.min(z0, z1), zMax = Math.max(z0, z1);
+  if (zMax - zMin < 1e-4 || w <= 0 || d <= 0) return;
+  const cs = Math.cos(angRad), sn = Math.sin(angRad);
+  const xf = (u, v, z) => {
+    const x = lx + u, y = ly + v;
+    return [cx + x*cs - y*sn, cy + x*sn + y*cs, z];
+  };
+  const hw = w * 0.5, hd = d * 0.5;
+  const b0 = xf(-hw, -hd, zMin), b1 = xf(hw, -hd, zMin), b2 = xf(hw, hd, zMin), b3 = xf(-hw, hd, zMin);
+  const t0 = xf(-hw, -hd, zMax), t1 = xf(hw, -hd, zMax), t2 = xf(hw, hd, zMax), t3 = xf(-hw, hd, zMax);
+  pushQuad(arr, t0, t1, t2, t3, rgba, spec);
+  pushQuad(arr, b3, b2, b1, b0, rgba, spec);
+  pushQuad(arr, b0, b1, t1, t0, rgba, spec);
+  pushQuad(arr, b1, b2, t2, t1, rgba, spec);
+  pushQuad(arr, b2, b3, t3, t2, rgba, spec);
+  pushQuad(arr, b3, b0, t0, t3, rgba, spec);
+}
+
+function addCyl(arr, cx, cy, rBot, rTop, z0, z1, segs, rgba, spec, capBot = true, capTop = true) {
+  const zMin = Math.min(z0, z1), zMax = Math.max(z0, z1);
+  if (zMax - zMin < 1e-4) return;
+  const r0 = z0 <= z1 ? rBot : rTop;
+  const r1 = z0 <= z1 ? rTop : rBot;
+  for (let i = 0; i < segs; i++) {
+    const a0 = (i / segs) * Math.PI * 2;
+    const a1 = ((i + 1) / segs) * Math.PI * 2;
+    const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+    const p0 = [cx + r0*c0, cy + r0*s0, zMin];
+    const p1 = [cx + r0*c1, cy + r0*s1, zMin];
+    const p2 = [cx + r1*c1, cy + r1*s1, zMax];
+    const p3 = [cx + r1*c0, cy + r1*s0, zMax];
+    pushQuad(arr, p0, p1, p2, p3, rgba, spec);
+    if (capTop && r1 > 1e-4) pushTri(arr, [cx, cy, zMax], p3, p2, [0, 0, 1], rgba, spec);
+    if (capBot && r0 > 1e-4) pushTri(arr, [cx, cy, zMin], p1, p0, [0, 0, -1], rgba, spec);
+  }
+}
+
+function addDome(arr, cx, cy, r, h, zBase, dir, segs, rings, rgba, spec) {
+  for (let j = 0; j < rings; j++) {
+    const phi0 = (j / rings) * (Math.PI * 0.5);
+    const phi1 = ((j + 1) / rings) * (Math.PI * 0.5);
+    const rr0 = Math.cos(phi0) * r, zz0 = zBase + dir * Math.sin(phi0) * h;
+    const rr1 = Math.cos(phi1) * r, zz1 = zBase + dir * Math.sin(phi1) * h;
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      const p0 = [cx + rr0*Math.cos(a0), cy + rr0*Math.sin(a0), zz0];
+      const p1 = [cx + rr0*Math.cos(a1), cy + rr0*Math.sin(a1), zz0];
+      const p2 = [cx + rr1*Math.cos(a1), cy + rr1*Math.sin(a1), zz1];
+      const p3 = [cx + rr1*Math.cos(a0), cy + rr1*Math.sin(a0), zz1];
+      if (dir > 0) pushQuad(arr, p0, p1, p2, p3, rgba, spec);
+      else pushQuad(arr, p1, p0, p3, p2, rgba, spec);
+    }
+  }
+}
+
+function addTube(arr, cx, cy, rOut, rIn, z0, z1, segs, rgba, spec, innerRgba = null) {
+  const zMin = Math.min(z0, z1), zMax = Math.max(z0, z1);
+  if (zMax - zMin < 1e-4 || rOut <= rIn) return;
+  const inCol = innerRgba || [rgba[0] * 0.45, rgba[1] * 0.45, rgba[2] * 0.45, rgba[3]];
+  for (let i = 0; i < segs; i++) {
+    const a0 = (i / segs) * Math.PI * 2;
+    const a1 = ((i + 1) / segs) * Math.PI * 2;
+    const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+    const o0b = [cx + rOut*c0, cy + rOut*s0, zMin], o1b = [cx + rOut*c1, cy + rOut*s1, zMin];
+    const o1t = [cx + rOut*c1, cy + rOut*s1, zMax], o0t = [cx + rOut*c0, cy + rOut*s0, zMax];
+    const i0b = [cx + rIn*c0, cy + rIn*s0, zMin], i1b = [cx + rIn*c1, cy + rIn*s1, zMin];
+    const i1t = [cx + rIn*c1, cy + rIn*s1, zMax], i0t = [cx + rIn*c0, cy + rIn*s0, zMax];
+    // Outer wall, inner bore wall, top annular ring, bottom annular ring
+    pushQuad(arr, o0b, o1b, o1t, o0t, rgba, spec);
+    pushQuad(arr, i1b, i0b, i0t, i1t, inCol, spec * 0.5);
+    pushQuad(arr, o0t, o1t, i1t, i0t, rgba, spec);
+    pushQuad(arr, i0b, i1b, o1b, o0b, rgba, spec);
+  }
+}
+
+function rebuild3dScene() {
+  if (!PCB) return;
   const [bx0, by0, bx1, by1] = PCB.bbox;
   const cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
-  const boardSpan = Math.max(bx1 - bx0, by1 - by0, 20);
+  const bw = Math.max(1, bx1 - bx0), bh = Math.max(1, by1 - by0);
   const thick = PCB.stackup ? PCB.stackup.thickness_mm : 1.6;
   const explodeGap = (state.cam3d.explode / 100) * 14;
-  const { az, el: elev, zoom } = state.cam3d;
+  const zTop = thick / 2, zBot = -thick / 2;
+  const zTopSkin = zTop + 0.02 + explodeGap * 0.45;
+  const zBotSkin = zBot - 0.02 - explodeGap * 0.45;
 
-  const cosA = Math.cos(az), sinA = Math.sin(az);
-  const cosE = Math.cos(elev), sinE = Math.sin(elev);
-  const fov = boardSpan * 2.8;
-  const scale = (Math.min(rect.width, rect.height) * 0.72 * zoom) / boardSpan;
-
-  function proj(x, y, z) {
-    const dx = x - cx, dy = y - cy;
-    // Rotate around Z by az, then tilt by elev
-    const rx = dx * cosA - dy * sinA;
-    const ry = dx * sinA + dy * cosA;
-    const ty = ry * sinE - z * cosE;
-    const tz = ry * cosE + z * sinE;
-    const p = fov / Math.max(10, fov - tz);
-    return { x: rect.width / 2 + rx * scale * p, y: rect.height / 2 + ty * scale * p, depth: tz };
-  }
-
-  const outline = (PCB.outline && PCB.outline.length >= 3)
+  const toW = (x, y) => [x - cx, -(y - cy)];
+  const rawOutline = (PCB.outline && PCB.outline.length >= 3)
     ? PCB.outline
-    : [[bx0,by0],[bx1,by0],[bx1,by1],[bx0,by1]];
+    : [[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]];
+  const wOutline = rawOutline.map(p => toW(p[0], p[1]));
 
-  const zTop = thick / 2;
-  const zBot = -thick / 2;
-  const wallFaces = [];
-  const topPartFaces = [];
-  const botPartFaces = [];
-
-  // 1. Extruded board core side walls
-  const coreCol = (PCB.stackup && PCB.stackup.is_metal_core) ? "#94a3b8" : "#6b705c";
-  const maskCol = (PCB.stackup && PCB.stackup.mask_hex) ? PCB.stackup.mask_hex : "#1a1d21";
-
-  for (let i = 0; i < outline.length; i++) {
-    const a = outline[i], b = outline[(i + 1) % outline.length];
-    const pts = [proj(a[0],a[1],zTop), proj(b[0],b[1],zTop), proj(b[0],b[1],zBot), proj(a[0],a[1],zBot)];
-    const depth = (pts[0].depth + pts[1].depth + pts[2].depth + pts[3].depth) / 4;
-    wallFaces.push({ depth, pts, fill: coreCol, stroke: "#334155", lw: 0.6 });
+  // Ensure CCW winding for outline walls
+  let area = 0;
+  for (let i = 0; i < wOutline.length; i++) {
+    const a = wOutline[i], b = wOutline[(i + 1) % wOutline.length];
+    area += a[0]*b[1] - b[0]*a[1];
   }
-  wallFaces.sort((a, b) => a.depth - b.depth);
+  const ccwOutline = area >= 0 ? wOutline : wOutline.slice().reverse();
+  const faceTris = triangulatePoly2D(ccwOutline);
 
-  // Top & Bottom solder mask faces
-  const topPts = outline.map(p => proj(p[0], p[1], zTop));
-  const botPts = outline.map(p => proj(p[0], p[1], zBot));
-  const viewingTop = sinE >= 0;
+  // Textured Top & Bottom board skins (8 floats/vert: px,py,pz, nx,ny,nz, u,v)
+  const topSkin = [], botSkin = [];
+  const uvOf = wpt => [(wpt[0] + cx - bx0) / bw, (-(wpt[1]) + cy - by0) / bh];
+  faceTris.forEach(([a, b, c]) => {
+    const ua = uvOf(a), ub = uvOf(b), uc = uvOf(c);
+    topSkin.push(
+      a[0], a[1], zTopSkin, 0, 0, 1, ua[0], ua[1],
+      b[0], b[1], zTopSkin, 0, 0, 1, ub[0], ub[1],
+      c[0], c[1], zTopSkin, 0, 0, 1, uc[0], uc[1]
+    );
+    botSkin.push(
+      a[0], a[1], zBotSkin, 0, 0, -1, ua[0], ua[1],
+      c[0], c[1], zBotSkin, 0, 0, -1, uc[0], uc[1],
+      b[0], b[1], zBotSkin, 0, 0, -1, ub[0], ub[1]
+    );
+  });
 
-  // Helper to add a 3D prism (component body)
-  const hlRefs = new Set([...(state.selectedRefsBatch||[]), ...(state.selectedRef ? [state.selectedRef] : [])]);
-  function addBox(targetArr, x0, y0, w, d, angDeg, z0, z1, col, alpha, isHl, label) {
-    const rad = -angDeg * Math.PI / 180;
-    const c = Math.cos(rad), s = Math.sin(rad);
-    const corners = [[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]].map(([u,v]) => [x0 + u*c - v*s, y0 + u*s + v*c]);
-    const bPts = corners.map(p => proj(p[0], p[1], z0));
-    const tPts = corners.map(p => proj(p[0], p[1], z1));
-    const fillMain = isHl ? "#facc15" : col;
-    const grpDepth = bPts.reduce((acc,p)=>acc+p.depth,0)/4;
-    for (let i = 0; i < 4; i++) {
-      const ni = (i + 1) % 4;
-      const side = [bPts[i], bPts[ni], tPts[ni], tPts[i]];
-      targetArr.push({ depth: side.reduce((acc,p)=>acc+p.depth,0)/4, grpDepth, pts: side, fill: fillMain, stroke: "#0f172a", lw: 0.5, alpha, shade: 0.78 });
-    }
-    const cap = z1 > z0 ? tPts : bPts;
-    targetArr.push({ depth: cap.reduce((acc,p)=>acc+p.depth,0)/4 + 0.05, grpDepth: grpDepth + 0.05, pts: cap, fill: fillMain, stroke: isHl ? "#fff" : "#475569", lw: isHl ? 1.4 : 0.6, alpha, label: isHl ? label : null });
+  const opaque = [];
+  const alpha = [];
+  r3d.pickBoxes = [];
+
+  // 1. Board Substrate Core (side walls + core caps visible when exploded)
+  const isMetal = Boolean(PCB.stackup && PCB.stackup.is_metal_core);
+  const coreRgb = isMetal ? [0.70, 0.74, 0.79, 1.0] : [0.46, 0.49, 0.36, 1.0];
+  const coreSpec = isMetal ? 0.85 : 0.12;
+  for (let i = 0; i < ccwOutline.length; i++) {
+    const a = ccwOutline[i], b = ccwOutline[(i + 1) % ccwOutline.length];
+    pushQuad(opaque, [a[0], a[1], zBot], [b[0], b[1], zBot], [b[0], b[1], zTop], [a[0], a[1], zTop], coreRgb, coreSpec);
+  }
+  if (explodeGap > 0.2) {
+    faceTris.forEach(([a, b, c]) => {
+      pushTri(opaque, [a[0], a[1], zTop], [b[0], b[1], zTop], [c[0], c[1], zTop], [0, 0, 1], coreRgb, coreSpec);
+      pushTri(opaque, [a[0], a[1], zBot], [c[0], c[1], zBot], [b[0], b[1], zBot], [0, 0, -1], coreRgb, coreSpec);
+    });
   }
 
-  // 2. Components in 3D (separated by board side)
+  // 2. Plated Through-Hole & Via Barrels
+  const goldCol = [0.85, 0.70, 0.32, 1.0];
+  const tinCol = [0.82, 0.85, 0.89, 1.0];
+  PCB.vias.forEach(v => {
+    const [vx, vy] = toW(v[1], v[2]);
+    addCyl(opaque, vx, vy, v[4] * 0.5, v[4] * 0.5, zBot - 0.04, zTop + 0.04, 10, goldCol, 0.85, false, false);
+  });
+  PCB.fps.forEach(fp => {
+    fp.p.forEach(p => {
+      if (p[1] === 1 && p[8] > 0) {
+        const [px, py] = toW(p[3], p[4]);
+        addCyl(opaque, px, py, p[8] * 0.5, p[8] * 0.5, zBot - 0.04, zTop + 0.04, 14, goldCol, 0.85, false, false);
+      }
+    });
+  });
+
+  // 3. Detailed Component-Accurate 3D Geometry
+  const fObj = state.selectedFindingId ? state.findings.find(f => f.id === state.selectedFindingId) : null;
+  const hlRefs = new Set([
+    ...(state.selectedRefsBatch || []),
+    ...(fObj ? (fObj.refs || []) : []),
+    ...(state.selectedRef ? [state.selectedRef] : []),
+  ]);
+
   if (state.cam3d.showParts) {
     PCB.fps.forEach(fp => {
       const m = fp.m3d;
       if (!m || m.kind === "none" || m.h <= 0) return;
       if (m.kind === "lens" && !state.cam3d.showLenses) return;
+
       const isTop = fp.s === 0;
-      const zBase = isTop ? (zTop + explodeGap * 1.15) : (zBot - explodeGap * 1.15);
-      const zEnd = isTop ? (zBase + m.h) : (zBase - m.h);
-      const alpha = m.kind === "lens" ? 0.28 : 0.96;
-      addBox(isTop ? topPartFaces : botPartFaces, m.cx, m.cy, m.w, m.d, fp.a, zBase, zEnd, m.col, alpha, hlRefs.has(fp.r), fp.r);
-    });
-  }
-  topPartFaces.sort((a, b) => a.depth - b.depth);
-  botPartFaces.sort((a, b) => a.depth - b.depth);
+      const dir = isTop ? 1 : -1;
+      const zBase = isTop ? (zTopSkin + explodeGap * 0.75) : (zBotSkin - explodeGap * 0.75);
+      const zEnd = zBase + dir * m.h;
+      const [mcx, mcy] = toW(m.cx, m.cy);
+      const angRad = (fp.a || 0) * Math.PI / 180;
+      const isHl = hlRefs.has(fp.r);
+      const baseRgb = isHl ? [0.98, 0.80, 0.12] : hexToRgb01(m.col);
+      const bodyCol = [baseRgb[0], baseRgb[1], baseRgb[2], 1.0];
 
-  function drawFaceList(list) {
-    list.forEach(f => {
-      ctx3d.save();
-      if (f.alpha !== undefined) ctx3d.globalAlpha = f.alpha;
-      ctx3d.beginPath();
-      f.pts.forEach((p, i) => { if (i === 0) ctx3d.moveTo(p.x, p.y); else ctx3d.lineTo(p.x, p.y); });
-      ctx3d.closePath();
-      ctx3d.fillStyle = f.fill;
-      ctx3d.fill();
-      if (f.shade) { ctx3d.fillStyle = "rgba(0,0,0,0.24)"; ctx3d.fill(); }
-      ctx3d.strokeStyle = f.stroke;
-      ctx3d.lineWidth = f.lw || 0.7;
-      ctx3d.stroke();
-      ctx3d.restore();
-      if (f.label) {
-        const lx = f.pts.reduce((s,p)=>s+p.x,0)/f.pts.length;
-        const ly = f.pts.reduce((s,p)=>s+p.y,0)/f.pts.length;
-        ctx3d.fillStyle = "#ffffff"; ctx3d.font = "bold 12px monospace"; ctx3d.textAlign = "center";
-        ctx3d.fillText(f.label, lx, ly - 6);
-      }
-    });
-  }
-
-  function drawCopperFace(side) {
-    if (!state.cam3d.showTracks) return;
-    const zCu = side === 0 ? (zTop + 0.06 + explodeGap * 0.55) : (zBot - 0.06 - explodeGap * 0.55);
-    const lid = side === 0 ? (PCB.layers.find(l=>l.name==="F.Cu")?.id ?? 0) : (PCB.layers.find(l=>l.name==="B.Cu")?.id ?? 1);
-    const cuCol = side === 0 ? "rgba(239,83,80,0.68)" : "rgba(66,165,245,0.68)";
-
-    ctx3d.fillStyle = side === 0 ? "rgba(239,83,80,0.22)" : "rgba(66,165,245,0.22)";
-    PCB.zones.forEach(z => {
-      if (z[0] !== lid) return;
-      const flat = z[2];
-      ctx3d.beginPath();
-      for (let i = 0; i < flat.length; i += 2) {
-        const p = proj(flat[i], flat[i+1], zCu);
-        if (i === 0) ctx3d.moveTo(p.x, p.y); else ctx3d.lineTo(p.x, p.y);
-      }
-      ctx3d.closePath(); ctx3d.fill();
-    });
-
-    ctx3d.lineCap = "round";
-    PCB.tracks.forEach(t => {
-      if (t[0] !== lid) return;
-      const isHl = state.selectedNet && t[1] === state.selectedNet;
-      const p1 = proj(t[3], t[4], zCu), p2 = proj(t[5], t[6], zCu);
-      ctx3d.strokeStyle = isHl ? "#facc15" : cuCol;
-      ctx3d.lineWidth = Math.max(1.2, t[2] * scale * 0.85);
-      ctx3d.beginPath(); ctx3d.moveTo(p1.x, p1.y); ctx3d.lineTo(p2.x, p2.y); ctx3d.stroke();
-    });
-
-    PCB.fps.forEach(fp => {
-      fp.p.forEach(p => {
-        const [pnum, tc, sc, px, py, pw, ph, pang, dr] = p;
-        if (tc === 0 && fp.s !== side) return;
-        const pp = proj(px, py, zCu);
-        if (tc === 2) {
-          ctx3d.fillStyle = "#080b0f";
-          ctx3d.beginPath(); ctx3d.arc(pp.x, pp.y, Math.max(1.5, (dr/2)*scale), 0, Math.PI*2); ctx3d.fill();
-        } else {
-          ctx3d.fillStyle = "#d4af37";
-          ctx3d.beginPath(); ctx3d.arc(pp.x, pp.y, Math.max(1.5, (Math.min(pw,ph)/2)*scale), 0, Math.PI*2); ctx3d.fill();
-          if (tc === 1 && dr > 0) {
-            ctx3d.fillStyle = "#080b0f";
-            ctx3d.beginPath(); ctx3d.arc(pp.x, pp.y, Math.max(1.0, (dr/2)*scale), 0, Math.PI*2); ctx3d.fill();
-          }
-        }
+      r3d.pickBoxes.push({
+        ref: fp.r, cx: mcx, cy: mcy, z0: Math.min(zBase, zEnd), z1: Math.max(zBase, zEnd),
+        r: Math.max(m.w, m.d) * 0.55, topZ: zEnd, isHl
       });
+
+      if (m.kind === "res" || m.kind === "cap") {
+        // Two-terminal SMD passive with shiny metallic end-caps
+        const horiz = m.w >= m.d;
+        const len = Math.max(m.w, m.d), wid = Math.min(m.w, m.d);
+        const capLen = Math.min(len * 0.24, Math.max(0.25, len * 0.22));
+        const bodyLen = Math.max(0.2, len - capLen * 2);
+        const endCol = isHl ? [1.0, 0.92, 0.35, 1.0] : tinCol;
+        if (horiz) {
+          addLocalBox(opaque, mcx, mcy, angRad, 0, 0, bodyLen, wid * 0.94, zBase, zBase + dir * m.h * 0.94, bodyCol, m.kind === "cap" ? 0.35 : 0.18);
+          addLocalBox(opaque, mcx, mcy, angRad, -(len - capLen)/2, 0, capLen, wid, zBase, zEnd, endCol, 0.9);
+          addLocalBox(opaque, mcx, mcy, angRad, (len - capLen)/2, 0, capLen, wid, zBase, zEnd, endCol, 0.9);
+        } else {
+          addLocalBox(opaque, mcx, mcy, angRad, 0, 0, wid * 0.94, bodyLen, zBase, zBase + dir * m.h * 0.94, bodyCol, m.kind === "cap" ? 0.35 : 0.18);
+          addLocalBox(opaque, mcx, mcy, angRad, 0, -(len - capLen)/2, wid, capLen, zBase, zEnd, endCol, 0.9);
+          addLocalBox(opaque, mcx, mcy, angRad, 0, (len - capLen)/2, wid, capLen, zBase, zEnd, endCol, 0.9);
+        }
+      } else if (m.kind === "led") {
+        // Ceramic SMD IR/high-power LED: crisp white ceramic base + recessed reflector ring + glossy optical dome
+        const baseH = m.h * 0.36;
+        const ceramicCol = isHl ? [0.98, 0.80, 0.12, 1.0] : [0.93, 0.94, 0.95, 1.0];
+        addLocalBox(opaque, mcx, mcy, angRad, 0, 0, m.w, m.d, zBase, zBase + dir * baseH, ceramicCol, 0.34);
+        const rimR = Math.min(m.w, m.d) * 0.39;
+        addTube(opaque, mcx, mcy, rimR, rimR * 0.82, zBase + dir * baseH, zBase + dir * (baseH + 0.16), 20, isHl ? [1, 0.85, 0.2, 1] : [0.82, 0.84, 0.88, 1], 0.65);
+        addCyl(opaque, mcx, mcy, rimR * 0.82, rimR * 0.82, zBase + dir * baseH, zBase + dir * (baseH + 0.06), 16, isHl ? [1, 0.88, 0.3, 1] : [0.80, 0.66, 0.30, 1], 0.92);
+        const domeCol = isHl ? [1.0, 0.92, 0.45, 0.65] : [0.86, 0.91, 0.97, 0.56];
+        addDome(alpha, mcx, mcy, rimR * 0.86, m.h - baseH, zBase + dir * (baseH + 0.08), dir, 20, 8, domeCol, 0.96);
+      } else if (m.kind === "ic" || m.kind === "diode") {
+        // Molded epoxy IC / MOSFET / diode with chamfered crown + metallic leads aligned to pads
+        const lowerH = m.h * 0.80;
+        let bwScale = 0.96, bdScale = 0.96;
+        if (m.kind === "ic" && !m.fab) {
+          // Footprints without Fab outline (e.g. SOT-23-5): body sits neatly between opposing pad rows
+          if (m.w >= m.d) { bwScale = 0.54; bdScale = 0.92; }
+          else { bwScale = 0.92; bdScale = 0.54; }
+        } else if (m.kind === "diode") {
+          bwScale = 0.84; bdScale = 0.88;
+        }
+        const bwBody = m.w * bwScale, bdBody = m.d * bdScale;
+        addLocalBox(opaque, mcx, mcy, angRad, 0, 0, bwBody, bdBody, zBase + dir * 0.08, zBase + dir * lowerH, bodyCol, 0.22);
+        addLocalBox(opaque, mcx, mcy, angRad, 0, 0, bwBody * 0.93, bdBody * 0.93, zBase + dir * lowerH, zEnd, [baseRgb[0]*1.08, baseRgb[1]*1.08, baseRgb[2]*1.08, 1.0], 0.26);
+        if (m.kind === "diode") {
+          // Cathode polarity band
+          addLocalBox(opaque, mcx, mcy, angRad, -bwBody * 0.30, 0, bwBody * 0.16, bdBody * 0.94, zEnd - dir * 0.03, zEnd + dir * 0.03, [0.88, 0.90, 0.94, 1.0], 0.5);
+        } else {
+          // Pin-1 laser mark dot
+          addLocalBox(opaque, mcx, mcy, angRad, -bwBody * 0.34, bdBody * 0.34, Math.min(0.45, bwBody * 0.14), Math.min(0.45, bdBody * 0.14), zEnd - dir * 0.02, zEnd + dir * 0.03, [0.82, 0.85, 0.89, 1.0], 0.45);
+        }
+        // Individual metallic leads bridging from package side onto every SMD pad
+        fp.p.forEach(p => {
+          if (p[1] !== 0) return;
+          const [px, py] = toW(p[3], p[4]);
+          const leadAng = (p[7] || 0) * Math.PI / 180;
+          const lw = Math.min(p[5] * 0.85, 1.4), lh = Math.min(p[6] * 0.85, 1.4);
+          addLocalBox(opaque, px, py, leadAng, 0, 0, lw, lh, zBase, zBase + dir * Math.min(0.36, m.h * 0.38), tinCol, 0.92);
+        });
+      } else if (m.kind === "conn") {
+        const shroudCol = isHl ? [0.98, 0.80, 0.12, 1.0] : [0.93, 0.94, 0.92, 1.0];
+        const slotCol = isHl ? [0.75, 0.58, 0.08, 1.0] : [0.16, 0.19, 0.24, 1.0];
+
+        if (m.orient === "ra") {
+          // Right-Angle (Side-Entry) shrouded header (e.g. JST S4B-XH-A):
+          // +u points straight out the open mating face toward the board edge; -u is the rear pin bay
+          const mdir = m.mdir || [0, 1];
+          const connAng = angRad + Math.atan2(-mdir[1], mdir[0]);
+          const lenFwd = Math.abs(mdir[0]) > 0.5 ? m.w : m.d;
+          const widPin = Math.abs(mdir[0]) > 0.5 ? m.d : m.w;
+          const cs = Math.cos(connAng), sn = Math.sin(connAng);
+
+          // Project pads into connector-local (u, v) to align bulkhead right in front of the rear pin risers
+          let sumPu = 0, cntP = 0;
+          const localPads = fp.p.map(p => {
+            const [px, py] = toW(p[3], p[4]);
+            const dx = px - mcx, dy = py - mcy;
+            const pu = dx * cs + dy * sn;
+            const pv = -dx * sn + dy * cs;
+            sumPu += pu; cntP++;
+            return { p, px, py, pu, pv };
+          });
+          const avgPu = cntP ? (sumPu / cntP) : (-lenFwd * 0.3);
+          const bulkU = Math.max(-lenFwd * 0.35, Math.min(lenFwd * 0.05, avgPu + 1.35));
+          const hoodStart = bulkU;
+          const hoodLen = (lenFwd * 0.5) - hoodStart;
+          const hoodMidU = hoodStart + hoodLen * 0.5;
+          const wallT = Math.min(0.95, widPin * 0.09);
+          const floorH = Math.min(0.85, m.h * 0.15);
+          const roofT = Math.min(0.9, m.h * 0.16);
+          const bayLen = Math.max(0.8, hoodStart - (-lenFwd * 0.5));
+          const bayMidU = -lenFwd * 0.5 + bayLen * 0.5;
+
+          // Side cheeks flanking rear open pin bay (just like JST S4B-XH-A!)
+          addLocalBox(opaque, mcx, mcy, connAng, bayMidU, (widPin - wallT)/2, bayLen, wallT, zBase, zBase + dir * (m.h * 0.72), shroudCol, 0.24);
+          addLocalBox(opaque, mcx, mcy, connAng, bayMidU, -(widPin - wallT)/2, bayLen, wallT, zBase, zBase + dir * (m.h * 0.72), shroudCol, 0.24);
+          // Forward enclosed shroud hood: floor, roof, left wall, right wall, rear bulkhead (front face at +lenFwd/2 stays OPEN!)
+          addLocalBox(opaque, mcx, mcy, connAng, hoodMidU, 0, hoodLen, widPin, zBase, zBase + dir * floorH, shroudCol, 0.24);
+          addLocalBox(opaque, mcx, mcy, connAng, hoodMidU, 0, hoodLen, widPin, zEnd - dir * roofT, zEnd, shroudCol, 0.26);
+          addLocalBox(opaque, mcx, mcy, connAng, hoodMidU, (widPin - wallT)/2, hoodLen, wallT, zBase + dir * floorH, zEnd - dir * roofT, shroudCol, 0.24);
+          addLocalBox(opaque, mcx, mcy, connAng, hoodMidU, -(widPin - wallT)/2, hoodLen, wallT, zBase + dir * floorH, zEnd - dir * roofT, shroudCol, 0.24);
+          addLocalBox(opaque, mcx, mcy, connAng, hoodStart + wallT * 0.5, 0, wallT, widPin - wallT * 2, zBase + dir * floorH, zEnd - dir * roofT, shroudCol, 0.24);
+
+          // Two top locking-tab slots near front lip (distinctive JST XH detail)
+          const slotU = lenFwd * 0.5 - hoodLen * 0.28;
+          const slotLen = Math.min(2.2, hoodLen * 0.30);
+          const slotW = Math.min(1.1, widPin * 0.11);
+          const slotOffV = widPin * 0.24;
+          addLocalBox(opaque, mcx, mcy, connAng, slotU, slotOffV, slotLen, slotW, zEnd - dir * 0.08, zEnd + dir * 0.03, slotCol, 0.15);
+          addLocalBox(opaque, mcx, mcy, connAng, slotU, -slotOffV, slotLen, slotW, zEnd - dir * 0.08, zEnd + dir * 0.03, slotCol, 0.15);
+
+          // L-bent metallic pins: vertical riser from rear pad -> 90° horizontal pin inside open front shroud
+          const zPinC = zBase + dir * (m.h * 0.48);
+          localPads.forEach(({ p, pu, pv }) => {
+            const pinW = Math.min(0.64, Math.max(0.38, (p[8] || 0.7) * 0.62));
+            const tipU = lenFwd * 0.5 - Math.min(1.1, hoodLen * 0.16);
+            const shaftLen = Math.max(0.5, tipU - pu);
+            const shaftMidU = pu + shaftLen * 0.5;
+            // Vertical riser in rear bay
+            addLocalBox(opaque, mcx, mcy, connAng, pu, pv, pinW, pinW, zBase, zPinC + dir * (pinW * 0.5), tinCol, 0.94);
+            // Horizontal mating pin running into open front cavity
+            addLocalBox(opaque, mcx, mcy, connAng, shaftMidU, pv, shaftLen, pinW, zPinC - pinW * 0.5, zPinC + pinW * 0.5, tinCol, 0.95);
+            // Neat subtle solder fillet on opposite board face for through-hole pins
+            if (p[1] === 1) {
+              const zOpp = isTop ? (zBotSkin - 0.35) : (zTopSkin + 0.35);
+              addCyl(opaque, mcx + pu*cs - pv*sn, mcy + pu*sn + pv*cs, pinW * 0.8, pinW * 0.42, isTop ? zBotSkin : zTopSkin, zOpp, 10, tinCol, 0.92);
+            }
+          });
+        } else {
+          // Vertical top-entry shrouded header
+          const floorH = Math.min(1.4, m.h * 0.25);
+          const wallT = Math.min(1.0, Math.min(m.w, m.d) * 0.12);
+          addLocalBox(opaque, mcx, mcy, angRad, 0, 0, m.w, m.d, zBase, zBase + dir * floorH, shroudCol, 0.24);
+          addLocalBox(opaque, mcx, mcy, angRad, 0, (m.d - wallT)/2, m.w, wallT, zBase + dir * floorH, zEnd, shroudCol, 0.24);
+          addLocalBox(opaque, mcx, mcy, angRad, 0, -(m.d - wallT)/2, m.w, wallT, zBase + dir * floorH, zEnd, shroudCol, 0.24);
+          addLocalBox(opaque, mcx, mcy, angRad, -(m.w - wallT)/2, 0, wallT, m.d - wallT*2, zBase + dir * floorH, zEnd, shroudCol, 0.24);
+          addLocalBox(opaque, mcx, mcy, angRad, (m.w - wallT)/2, 0, wallT, m.d - wallT*2, zBase + dir * floorH, zEnd, shroudCol, 0.24);
+          fp.p.forEach(p => {
+            const [px, py] = toW(p[3], p[4]);
+            const pinW = Math.min(0.64, Math.max(0.35, (p[8] || 0.7) * 0.62));
+            addLocalBox(opaque, px, py, angRad, 0, 0, pinW, pinW, zBase, zBase + dir * (m.h * 0.82), goldCol, 0.95);
+            if (p[1] === 1) {
+              const zOpp = isTop ? (zBotSkin - 0.35) : (zTopSkin + 0.35);
+              addCyl(opaque, px, py, pinW * 0.8, pinW * 0.42, isTop ? zBotSkin : zTopSkin, zOpp, 10, tinCol, 0.92);
+            }
+          });
+        }
+      } else if (m.kind === "cyl") {
+        // Hollow metallic SMT standoff / threaded spacer with solder flange & dark inner bore
+        const rOuter = Math.min(m.w, m.d) * 0.5;
+        const rBore = Math.max(0.45, Math.min(rOuter * 0.65, (m.bore || rOuter) * 0.5));
+        const stCol = isHl ? [0.98, 0.80, 0.12, 1.0] : [0.84, 0.87, 0.91, 1.0];
+        const boreCol = [0.22, 0.26, 0.32, 1.0];
+        addTube(opaque, mcx, mcy, rOuter * 1.12, rBore, zBase, zBase + dir * Math.min(0.32, m.h * 0.25), 22, stCol, 0.92, boreCol);
+        addTube(opaque, mcx, mcy, rOuter, rBore, zBase + dir * Math.min(0.32, m.h * 0.25), zEnd, 22, stCol, 0.94, boreCol);
+      } else if (m.kind === "lens") {
+        // Translucent optical TIR collimator lens (tapered acrylic optic with crisp top rim)
+        const rTop = Math.min(m.w, m.d) * 0.46;
+        const rBot = rTop * 0.58;
+        const lensCol = isHl ? [0.98, 0.82, 0.2, 0.46] : [0.76, 0.90, 0.99, 0.24];
+        addCyl(alpha, mcx, mcy, rBot, rTop, zBase + dir * 0.25, zEnd, 24, lensCol, 0.96, false, true);
+        addTube(alpha, mcx, mcy, rTop, rTop * 0.90, zEnd - dir * 0.4, zEnd, 24, [0.90, 0.97, 1.0, 0.48], 0.98);
+      } else {
+        addLocalBox(opaque, mcx, mcy, angRad, 0, 0, m.w, m.d, zBase, zEnd, bodyCol, 0.25);
+      }
     });
   }
 
-  // 3-pass draw: far parts -> far face -> core side walls -> near face & copper -> near parts
-  const farParts = viewingTop ? botPartFaces : topPartFaces;
-  const nearParts = viewingTop ? topPartFaces : botPartFaces;
-  const farFacePts = viewingTop ? botPts : topPts;
-  const nearFacePts = viewingTop ? topPts : botPts;
+  const gl = r3d.gl;
+  if (gl) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, r3d.bufTopSkin);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(topSkin), gl.STATIC_DRAW);
+    r3d.cntTopSkin = topSkin.length / 8;
 
-  drawFaceList(farParts);
-  if (explodeGap > 1) drawCopperFace(viewingTop ? 1 : 0);
-  drawFaceList([{ pts: farFacePts, fill: maskCol, stroke: "#475569", lw: 1.0 }]);
-  drawFaceList(wallFaces);
-  drawFaceList([{ pts: nearFacePts, fill: maskCol, stroke: "#64748b", lw: 1.1 }]);
-  drawCopperFace(viewingTop ? 0 : 1);
-  drawFaceList(nearParts);
+    gl.bindBuffer(gl.ARRAY_BUFFER, r3d.bufBotSkin);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(botSkin), gl.STATIC_DRAW);
+    r3d.cntBotSkin = botSkin.length / 8;
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, r3d.bufOpaque);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(opaque), gl.STATIC_DRAW);
+    r3d.cntOpaque = opaque.length / 11;
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, r3d.bufAlpha);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(alpha), gl.STATIC_DRAW);
+    r3d.cntAlpha = alpha.length / 11;
+
+    if (r3d.texDirty) {
+      uploadGlTex(gl, r3d.texTop, buildBoardFaceCanvas(0));
+      uploadGlTex(gl, r3d.texBot, buildBoardFaceCanvas(1));
+      r3d.texDirty = false;
+    }
+  }
+  r3d.geomDirty = false;
+}
+
+function project3dPoint(x, y, z, mvp, width, height) {
+  const cx = mvp[0]*x + mvp[4]*y + mvp[8]*z + mvp[12];
+  const cy = mvp[1]*x + mvp[5]*y + mvp[9]*z + mvp[13];
+  const cz = mvp[2]*x + mvp[6]*y + mvp[10]*z + mvp[14];
+  const cw = mvp[3]*x + mvp[7]*y + mvp[11]*z + mvp[15];
+  if (Math.abs(cw) < 1e-6) return null;
+  return {
+    sx: (cx / cw * 0.5 + 0.5) * width,
+    sy: (0.5 - cy / cw * 0.5) * height,
+    ndcZ: cz / cw,
+  };
+}
+
+function pick3dComponent(clientX, clientY) {
+  if (!r3d.lastMVP || !r3d.lastVP || !r3d.pickBoxes.length) return null;
+  const rect = canvas3d.getBoundingClientRect();
+  const mx = clientX - rect.left, my = clientY - rect.top;
+  let best = null, bestZ = 2;
+  r3d.pickBoxes.forEach(b => {
+    const p = project3dPoint(b.cx, b.cy, (b.z0 + b.z1) * 0.5, r3d.lastMVP, rect.width, rect.height);
+    if (!p) return;
+    const edge = project3dPoint(b.cx + b.r, b.cy, (b.z0 + b.z1) * 0.5, r3d.lastMVP, rect.width, rect.height);
+    const radPx = Math.max(10, edge ? Math.hypot(edge.sx - p.sx, edge.sy - p.sy) * 1.15 : 14);
+    if (Math.hypot(mx - p.sx, my - p.sy) <= radPx && p.ndcZ < bestZ) {
+      bestZ = p.ndcZ;
+      best = b.ref;
+    }
+  });
+  return best;
+}
+
+function draw3d() {
+  if (!PCB) return;
+  const rect = canvas3d.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const wPx = Math.round(rect.width * dpr), hPx = Math.round(rect.height * dpr);
+  if (canvas3d.width !== wPx || canvas3d.height !== hPx) {
+    canvas3d.width = wPx; canvas3d.height = hPx;
+  }
+
+  const [bx0, by0, bx1, by1] = PCB.bbox;
+  const boardSpan = Math.max(bx1 - bx0, by1 - by0, 20);
+  const dist = (boardSpan * 1.85) / state.cam3d.zoom;
+  const rot3 = qToMat3(state.cam3d.q);
+
+  // ModelView = Translate(panX, panY, -dist) * Rotate(q)
+  const mv = new Float32Array([
+    rot3[0], rot3[3], rot3[6], 0,
+    rot3[1], rot3[4], rot3[7], 0,
+    rot3[2], rot3[5], rot3[8], 0,
+    state.cam3d.panX, state.cam3d.panY, -dist, 1,
+  ]);
+  const proj = m4Perspective(38 * Math.PI / 180, rect.width / rect.height, Math.max(0.2, dist * 0.02), dist * 12 + 200);
+  const mvp = m4Mul(proj, mv);
+  r3d.lastMVP = mvp;
+  r3d.lastVP = { w: rect.width, h: rect.height };
+
+  const gl = r3d.gl;
+  if (gl && r3d.progSolid && r3d.progTex) {
+    if (r3d.geomDirty || r3d.texDirty) rebuild3dScene();
+
+    gl.viewport(0, 0, wPx, hPx);
+    gl.clearColor(0, 0, 0, 0); // Transparent so CSS theme backdrop shines through
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.disable(gl.CULL_FACE);
+
+    const normMat = new Float32Array([
+      rot3[0], rot3[3], rot3[6],
+      rot3[1], rot3[4], rot3[7],
+      rot3[2], rot3[5], rot3[8],
+    ]);
+
+    // Pass 1: Textured Top & Bottom PCB Skins
+    gl.useProgram(r3d.progTex);
+    gl.uniformMatrix4fv(gl.getUniformLocation(r3d.progTex, "uMVP"), false, mvp);
+    gl.uniformMatrix3fv(gl.getUniformLocation(r3d.progTex, "uNormMat"), false, normMat);
+    const aPosT = gl.getAttribLocation(r3d.progTex, "aPos");
+    const aNormT = gl.getAttribLocation(r3d.progTex, "aNorm");
+    const aUVT = gl.getAttribLocation(r3d.progTex, "aUV");
+    gl.enableVertexAttribArray(aPosT);
+    gl.enableVertexAttribArray(aNormT);
+    gl.enableVertexAttribArray(aUVT);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(gl.getUniformLocation(r3d.progTex, "uTex"), 0);
+
+    const drawSkin = (buf, cnt, tex) => {
+      if (!cnt) return;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.vertexAttribPointer(aPosT, 3, gl.FLOAT, false, 32, 0);
+      gl.vertexAttribPointer(aNormT, 3, gl.FLOAT, false, 32, 12);
+      gl.vertexAttribPointer(aUVT, 2, gl.FLOAT, false, 32, 24);
+      gl.drawArrays(gl.TRIANGLES, 0, cnt);
+    };
+    drawSkin(r3d.bufTopSkin, r3d.cntTopSkin, r3d.texTop);
+    drawSkin(r3d.bufBotSkin, r3d.cntBotSkin, r3d.texBot);
+
+    gl.disableVertexAttribArray(aPosT);
+    gl.disableVertexAttribArray(aNormT);
+    gl.disableVertexAttribArray(aUVT);
+
+    // Pass 2: Opaque Shaded Geometry (Core walls, drill barrels, all opaque components)
+    gl.useProgram(r3d.progSolid);
+    gl.uniformMatrix4fv(gl.getUniformLocation(r3d.progSolid, "uMVP"), false, mvp);
+    gl.uniformMatrix3fv(gl.getUniformLocation(r3d.progSolid, "uNormMat"), false, normMat);
+    const aPos = gl.getAttribLocation(r3d.progSolid, "aPos");
+    const aNorm = gl.getAttribLocation(r3d.progSolid, "aNorm");
+    const aCol = gl.getAttribLocation(r3d.progSolid, "aCol");
+    const aSpec = gl.getAttribLocation(r3d.progSolid, "aSpec");
+    gl.enableVertexAttribArray(aPos);
+    gl.enableVertexAttribArray(aNorm);
+    gl.enableVertexAttribArray(aCol);
+    gl.enableVertexAttribArray(aSpec);
+
+    const drawSolid = (buf, cnt) => {
+      if (!cnt) return;
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 44, 0);
+      gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, 44, 12);
+      gl.vertexAttribPointer(aCol, 4, gl.FLOAT, false, 44, 24);
+      gl.vertexAttribPointer(aSpec, 1, gl.FLOAT, false, 44, 40);
+      gl.drawArrays(gl.TRIANGLES, 0, cnt);
+    };
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+    drawSolid(r3d.bufOpaque, r3d.cntOpaque);
+
+    // Pass 3: Translucent Geometry (Optical Lenses & LED Silicone Domes)
+    if (r3d.cntAlpha > 0) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      drawSolid(r3d.bufAlpha, r3d.cntAlpha);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+
+    gl.disableVertexAttribArray(aPos);
+    gl.disableVertexAttribArray(aNorm);
+    gl.disableVertexAttribArray(aCol);
+    gl.disableVertexAttribArray(aSpec);
+  } else if (r3d.ctx2d) {
+    // Graceful Canvas 2D fallback using the exact same quaternion camera + pan
+    const ctx = r3d.ctx2d;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, rect.width, rect.height);
+    const cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
+    const thick = PCB.stackup ? PCB.stackup.thickness_mm : 1.6;
+    const outline = (PCB.outline && PCB.outline.length >= 3) ? PCB.outline : [[bx0,by0],[bx1,by0],[bx1,by1],[bx0,by1]];
+    const pts = outline.map(p => project3dPoint(p[0] - cx, -(p[1] - cy), thick/2, mvp, rect.width, rect.height)).filter(Boolean);
+    if (pts.length >= 3) {
+      ctx.beginPath();
+      pts.forEach((p, i) => i ? ctx.lineTo(p.sx, p.sy) : ctx.moveTo(p.sx, p.sy));
+      ctx.closePath();
+      ctx.fillStyle = (PCB.stackup && PCB.stackup.mask_hex) || "#1a1d21";
+      ctx.fill();
+      ctx.strokeStyle = "#64748b"; ctx.stroke();
+    }
+  }
+
+  // Update floating 3D selection callout labels
+  if (labels3dEl) {
+    labels3dEl.innerHTML = "";
+    r3d.pickBoxes.forEach(b => {
+      if (!b.isHl) return;
+      const p = project3dPoint(b.cx, b.cy, b.topZ, mvp, rect.width, rect.height);
+      if (!p || p.ndcZ < -1 || p.ndcZ > 1) return;
+      const tag = document.createElement("div");
+      tag.className = "label3d-tag";
+      tag.style.left = `${p.sx.toFixed(1)}px`;
+      tag.style.top = `${p.sy.toFixed(1)}px`;
+      tag.textContent = b.ref;
+      labels3dEl.appendChild(tag);
+    });
+  }
 }
 
 // ==================== FLOW & SPICE TAB ====================
@@ -1755,24 +3222,24 @@ function renderFindingPills() {
     row.innerHTML = `<span style="color:var(--muted);font-size:12px;">No findings yet. Click <strong>+ Pin Note</strong> on the PCB toolbar to drop a review comment.</span>`;
     return;
   }
+  let activeBtn = null;
   state.findings.forEach((f, idx) => {
     const btn = document.createElement("button");
-    btn.className = `pill ${state.selectedFindingId === f.id ? "active" : ""}`;
+    const isAct = state.selectedFindingId === f.id;
+    btn.className = `pill ${isAct ? "active" : ""}`;
     btn.innerHTML = `<span class="dot ${f.sev||'med'}"></span><span class="mono">#${idx+1}</span><span>${f.title}</span>`;
-    btn.addEventListener("click", () => selectFinding(f.id));
+    btn.addEventListener("click", () => selectFinding(f.id, "pill"));
     row.appendChild(btn);
+    if (isAct) activeBtn = btn;
   });
+  if (activeBtn) {
+    requestAnimationFrame(() => activeBtn.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" }));
+  }
 }
 
-function renderFindingDetail() {
-  renderFindingPills();
-  const det = document.getElementById("findingDetail");
-  const idx = state.findings.findIndex(x => x.id === state.selectedFindingId);
-  if (idx < 0) { det.classList.add("hidden"); return; }
-  const f = state.findings[idx];
-  det.classList.remove("hidden");
-  det.innerHTML = `
-    <div style="flex:1 1 420px;display:flex;flex-direction:column;gap:4px;">
+function buildFindingDetailHtml(f, idx) {
+  return `
+    <div style="flex:1 1 380px;display:flex;flex-direction:column;gap:4px;">
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
         <strong class="mono">#${idx+1}</strong>
         <strong>${f.title}</strong>
@@ -1783,17 +3250,45 @@ function renderFindingDetail() {
       ${f.action ? `<div style="line-height:1.4;"><strong>Suggestion:</strong> ${f.action}</div>` : ""}
     </div>
     <div style="display:flex;gap:6px;">
-      ${f.source === "user" ? `<button id="btnDelFinding">Delete</button>` : ""}
-      <button id="btnCloseFinding">Close</button>
+      ${f.source === "user" ? `<button class="btn-del-finding">Delete</button>` : ""}
+      <button class="btn-close-finding">Close</button>
     </div>
   `;
-  det.querySelector("#btnCloseFinding").addEventListener("click", clearSelection);
-  const del = det.querySelector("#btnDelFinding");
-  if (del) del.addEventListener("click", () => {
-    state.findings = state.findings.filter(x => x.id !== f.id);
-    clearSelection();
-    renderPcbFindingPins();
-  });
+}
+
+function renderFindingDetail() {
+  renderFindingPills();
+  const det = document.getElementById("findingDetail");
+  const toast = document.getElementById("fsFindingToast");
+  const idx = state.findings.findIndex(x => x.id === state.selectedFindingId);
+  if (idx < 0) {
+    det.classList.add("hidden");
+    if (toast) toast.classList.add("hidden");
+    return;
+  }
+  const f = state.findings[idx];
+  const html = buildFindingDetailHtml(f, idx);
+  const wireActions = container => {
+    container.querySelector(".btn-close-finding")?.addEventListener("click", clearSelection);
+    container.querySelector(".btn-del-finding")?.addEventListener("click", () => {
+      state.findings = state.findings.filter(x => x.id !== f.id);
+      clearSelection();
+      renderPcbFindingPins();
+    });
+  };
+  det.classList.remove("hidden");
+  det.innerHTML = html;
+  wireActions(det);
+
+  if (toast) {
+    if (state.fullscreenTarget) {
+      toast.innerHTML = html;
+      toast.classList.remove("hidden");
+      wireActions(toast);
+    } else {
+      toast.classList.add("hidden");
+    }
+  }
 }
 
 function openAddNoteModal(x, y) {
@@ -1836,7 +3331,7 @@ function openAddNoteModal(x, y) {
     });
     mb.classList.add("hidden");
     renderPcbFindingPins();
-    selectFinding(id);
+    selectFinding(id, "pin");
   });
 }
 
@@ -1887,9 +3382,9 @@ function exportToml() {
   a.click();
 }
 
-// ==================== PAN/ZOOM, TABS & EVENTS ====================
+// ==================== PAN/ZOOM, TABS, FULLSCREEN & EVENTS ====================
 function attachPanZoom(svg, getVb, setVb, minW, maxW) {
-  let drag = false, sp = null, sv = null;
+  let down = false, captured = false, moved = false, sp = null, sv = null, pid = null;
   svg.addEventListener("wheel", ev => {
     ev.preventDefault();
     const vb = getVb(), pt = svgPt(svg, ev);
@@ -1899,17 +3394,36 @@ function attachPanZoom(svg, getVb, setVb, minW, maxW) {
   }, { passive: false });
   svg.addEventListener("pointerdown", ev => {
     if (ev.button !== 0 || state.pinMode) return;
-    drag = true; sp = { x: ev.clientX, y: ev.clientY }; sv = { ...getVb() };
-    svg.setPointerCapture(ev.pointerId);
+    down = true; captured = false; moved = false;
+    pid = ev.pointerId;
+    sp = { x: ev.clientX, y: ev.clientY };
+    sv = { ...getVb() };
   });
   svg.addEventListener("pointermove", ev => {
-    if (!drag) return;
+    if (!down) return;
+    const pxDx = ev.clientX - sp.x, pxDy = ev.clientY - sp.y;
+    if (!moved && Math.hypot(pxDx, pxDy) < 4) return;
+    moved = true;
+    if (!captured) {
+      captured = true;
+      try { svg.setPointerCapture(pid); } catch (_) {}
+    }
     const r = svg.getBoundingClientRect();
-    const dx = (ev.clientX - sp.x) * (sv.w / r.width), dy = (ev.clientY - sp.y) * (sv.h / r.height);
+    const dx = pxDx * (sv.w / r.width), dy = pxDy * (sv.h / r.height);
     setVb({ x: sv.x - dx, y: sv.y - dy, w: sv.w, h: sv.h });
   });
-  const end = () => { drag = false; };
-  svg.addEventListener("pointerup", end); svg.addEventListener("pointercancel", end);
+  const end = () => {
+    if (moved) {
+      svg.dataset.justDragged = "1";
+      setTimeout(() => { svg.dataset.justDragged = ""; }, 60);
+    }
+    if (captured && pid !== null) {
+      try { svg.releasePointerCapture(pid); } catch (_) {}
+    }
+    down = false; captured = false; moved = false; pid = null;
+  };
+  svg.addEventListener("pointerup", end);
+  svg.addEventListener("pointercancel", end);
 }
 
 function zoomCenter(getVb, setVb, f, minW, maxW) {
@@ -1918,11 +3432,72 @@ function zoomCenter(getVb, setVb, f, minW, maxW) {
   setVb({ x: vb.x + (vb.w - nw)/2, y: vb.y + (vb.h - nh)/2, w: nw, h: nh });
 }
 
-function switchTab(id) {
+function applySplitLayout(layout) {
+  state.splitLayout = layout || "split";
+  const vs = document.getElementById("viewSplit");
+  vs.classList.toggle("solo-sch", state.splitLayout === "sch");
+  vs.classList.toggle("solo-pcb", state.splitLayout === "pcb");
+  if (state.splitLayout === "split") {
+    document.getElementById("paneSch").style.flex = "";
+    document.getElementById("panePcb").style.flex = "";
+  }
+}
+
+function syncFullButtons() {
+  const map = [
+    ["btnSchFull", "sch"],
+    ["btnPcbFull", "pcb"],
+    ["btn3dFull", "3d"],
+  ];
+  map.forEach(([id, target]) => {
+    const b = document.getElementById(id);
+    if (!b) return;
+    const active = state.fullscreenTarget === target;
+    b.classList.toggle("active", active);
+    b.textContent = active ? "✕ Exit Full" : "⛶ Full";
+  });
+}
+
+function toggleFullscreen(target) {
+  if (state.fullscreenTarget === target) {
+    state.fullscreenTarget = null;
+    document.body.classList.remove("fullscreen-view");
+    applySplitLayout(state._prevSplitLayout || "split");
+  } else {
+    if (!state.fullscreenTarget) state._prevSplitLayout = state.splitLayout;
+    state.fullscreenTarget = target;
+    if (target === "sch") {
+      switchTab("viewSplit", "sch", true);
+    } else if (target === "pcb") {
+      switchTab("viewSplit", "pcb", true);
+    } else if (target === "3d") {
+      switchTab("view3d", null, true);
+    }
+    document.body.classList.add("fullscreen-view");
+  }
+  syncFullButtons();
+  renderFindingDetail();
+  if (state.tab === "view3d") requestAnimationFrame(draw3d);
+}
+
+function switchTab(id, layout = null, keepFullscreen = false) {
+  if (!keepFullscreen && state.fullscreenTarget) {
+    state.fullscreenTarget = null;
+    document.body.classList.remove("fullscreen-view");
+    syncFullButtons();
+  }
   state.tab = id;
-  document.querySelectorAll("#mainTabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
+  if (id === "viewSplit") {
+    applySplitLayout(layout || state.splitLayout || "split");
+  }
+  document.querySelectorAll("#mainTabs button").forEach(b => {
+    const tabMatch = b.dataset.tab === id;
+    const layMatch = id !== "viewSplit" || (b.dataset.layout || "split") === state.splitLayout;
+    b.classList.toggle("active", tabMatch && layMatch);
+  });
   document.querySelectorAll(".view-panel").forEach(p => p.classList.toggle("active", p.id === id));
   document.getElementById("reviewFooter").classList.toggle("hidden", !(id === "viewSplit" || id === "view3d"));
+  renderFindingDetail();
   if (id === "view3d") requestAnimationFrame(draw3d);
 }
 
@@ -1932,16 +3507,20 @@ initSheets();
 initPcbLayerControls();
 renderSchematic();
 buildPcb();
+init3dEngine();
 init3dRenders();
 renderSpiceTab();
 renderPhysicsTab();
 renderBomTab();
 renderFindingPills();
+syncFullButtons();
 
 attachPanZoom(schSvg, () => state.schView, v => { state.schView = v; applyViewBox(schSvg, v); }, 25, 600);
 attachPanZoom(pcbSvg, () => state.pcbView, v => { state.pcbView = v; applyViewBox(pcbSvg, v); }, 8, 400);
 
-document.querySelectorAll("#mainTabs button").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+document.querySelectorAll("#mainTabs button").forEach(b =>
+  b.addEventListener("click", () => switchTab(b.dataset.tab, b.dataset.layout || null))
+);
 document.querySelectorAll(".pcb-mode-btn").forEach(b => b.addEventListener("click", () => applyPcbMode(b.dataset.pcbMode)));
 document.getElementById("btnSchFlow").addEventListener("click", () => toggleFlow());
 document.getElementById("btnPcbFlow").addEventListener("click", () => toggleFlow());
@@ -1952,10 +3531,25 @@ document.getElementById("pcbZoomIn")?.addEventListener("click", () => zoomCenter
 document.getElementById("pcbZoomOut")?.addEventListener("click", () => zoomCenter(()=>state.pcbView, v=>{state.pcbView=v;applyViewBox(pcbSvg,v);}, 1.28, 8, 400));
 document.getElementById("pcbFit")?.addEventListener("click", () => { state.pcbView = { ...pcbFullView }; applyViewBox(pcbSvg, state.pcbView); });
 
-document.getElementById("compSelect").addEventListener("change", e => e.target.value ? selectComponent(e.target.value, "ui") : clearSelection());
-document.getElementById("netSelect").addEventListener("change", e => e.target.value ? selectNet(e.target.value) : clearSelection());
+document.getElementById("btnSchFull")?.addEventListener("click", () => toggleFullscreen("sch"));
+document.getElementById("btnPcbFull")?.addEventListener("click", () => toggleFullscreen("pcb"));
+document.getElementById("btn3dFull")?.addEventListener("click", () => toggleFullscreen("3d"));
+
 document.getElementById("btnClear").addEventListener("click", clearSelection);
-document.getElementById("btnTheme").addEventListener("click", () => document.documentElement.classList.toggle("light"));
+document.getElementById("btnTheme").addEventListener("click", () => {
+  document.documentElement.classList.toggle("light");
+  syncThemeIcon();
+  if (state.tab === "view3d") draw3d();
+});
+window.addEventListener("themechange", () => { syncThemeIcon(); if (state.tab === "view3d") draw3d(); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    const mb = document.getElementById("modalBackdrop");
+    if (mb && !mb.classList.contains("hidden")) { mb.classList.add("hidden"); return; }
+    if (state.fullscreenTarget) toggleFullscreen(state.fullscreenTarget);
+  }
+});
+
 document.getElementById("btnExportMd").addEventListener("click", exportMarkdown);
 document.getElementById("btnExportToml").addEventListener("click", exportToml);
 document.getElementById("btnToggleFindings").addEventListener("click", e => {
@@ -1972,33 +3566,69 @@ document.getElementById("modalBackdrop").addEventListener("click", e => {
   if (e.target.id === "modalBackdrop") e.target.classList.add("hidden");
 });
 
-// 3D Orbit & controls
-let drag3d = false, p3d = null;
-canvas3d.addEventListener("pointerdown", e => { drag3d = true; p3d = { x: e.clientX, y: e.clientY }; canvas3d.setPointerCapture(e.pointerId); });
+// 3D Full 360° Quaternion Orbit, Pan/Translation, Zoom & Click-to-Probe
+let drag3d = false, drag3dMode = "orbit", p3d = null, p3dStart = null, moved3d = false;
+canvas3d.addEventListener("contextmenu", e => e.preventDefault());
+canvas3d.addEventListener("pointerdown", e => {
+  drag3d = true;
+  moved3d = false;
+  drag3dMode = (e.button === 2 || e.button === 1 || e.shiftKey || state.cam3d.panMode) ? "pan" : "orbit";
+  p3d = { x: e.clientX, y: e.clientY };
+  p3dStart = { x: e.clientX, y: e.clientY };
+  canvas3d.setPointerCapture(e.pointerId);
+});
 canvas3d.addEventListener("pointermove", e => {
   if (!drag3d) return;
-  state.cam3d.az += (e.clientX - p3d.x) * 0.008;
-  state.cam3d.el = Math.max(-Math.PI/2 + 0.05, Math.min(Math.PI/2 - 0.05, state.cam3d.el + (e.clientY - p3d.y) * 0.008));
+  const dx = e.clientX - p3d.x, dy = e.clientY - p3d.y;
+  if (Math.hypot(e.clientX - p3dStart.x, e.clientY - p3dStart.y) > 4) moved3d = true;
+  if (drag3dMode === "pan") {
+    const rect = canvas3d.getBoundingClientRect();
+    const span = PCB ? Math.max(PCB.bbox[2] - PCB.bbox[0], PCB.bbox[3] - PCB.bbox[1], 20) : 80;
+    const mmPerPx = (span / Math.max(100, Math.min(rect.width, rect.height) * 0.72 * state.cam3d.zoom));
+    state.cam3d.panX += dx * mmPerPx;
+    state.cam3d.panY -= dy * mmPerPx;
+  } else {
+    rotate3dTrackball(dx * 0.0085, dy * 0.0085);
+  }
   p3d = { x: e.clientX, y: e.clientY };
   draw3d();
 });
-canvas3d.addEventListener("pointerup", () => { drag3d = false; });
+canvas3d.addEventListener("pointerup", e => {
+  if (drag3d && !moved3d && e.button === 0 && typeof pick3dComponent === "function") {
+    const hit = pick3dComponent(e.clientX, e.clientY);
+    if (hit) selectComponent(hit, "3d");
+  }
+  drag3d = false;
+});
+canvas3d.addEventListener("pointercancel", () => { drag3d = false; });
 canvas3d.addEventListener("wheel", e => {
   e.preventDefault();
-  state.cam3d.zoom = Math.max(0.4, Math.min(3.5, state.cam3d.zoom * (e.deltaY > 0 ? 0.9 : 1.1)));
+  const factor = e.deltaY > 0 ? 0.9 : 1.11;
+  state.cam3d.zoom = Math.max(0.32, Math.min(8.0, state.cam3d.zoom * factor));
   draw3d();
 }, { passive: false });
-document.getElementById("rngExplode").addEventListener("input", e => { state.cam3d.explode = Number(e.target.value); draw3d(); });
-document.getElementById("chk3dParts").addEventListener("change", e => { state.cam3d.showParts = e.target.checked; draw3d(); });
-document.getElementById("chk3dLenses").addEventListener("change", e => { state.cam3d.showLenses = e.target.checked; draw3d(); });
-document.getElementById("chk3dTracks").addEventListener("change", e => { state.cam3d.showTracks = e.target.checked; draw3d(); });
+
+document.getElementById("rngExplode").addEventListener("input", e => {
+  state.cam3d.explode = Number(e.target.value);
+  mark3dDirty(false);
+  draw3d();
+});
+document.getElementById("chk3dParts").addEventListener("change", e => { state.cam3d.showParts = e.target.checked; mark3dDirty(false); draw3d(); });
+document.getElementById("chk3dLenses").addEventListener("change", e => { state.cam3d.showLenses = e.target.checked; mark3dDirty(false); draw3d(); });
+document.getElementById("chk3dTracks").addEventListener("change", e => { state.cam3d.showTracks = e.target.checked; mark3dDirty(true); draw3d(); });
+document.getElementById("chk3dSilk").addEventListener("change", e => { state.cam3d.showSilk = e.target.checked; mark3dDirty(true); draw3d(); });
+document.getElementById("btn3dPanMode").addEventListener("click", e => {
+  state.cam3d.panMode = !state.cam3d.panMode;
+  e.target.textContent = state.cam3d.panMode ? "Mode: Pan" : "Mode: Orbit";
+  e.target.classList.toggle("active", state.cam3d.panMode);
+  canvas3d.classList.toggle("pan-cursor", state.cam3d.panMode);
+});
+document.getElementById("btn3dReset").addEventListener("click", () => {
+  state.cam3d.panX = 0; state.cam3d.panY = 0; state.cam3d.zoom = 1.0;
+  draw3d();
+});
 document.querySelectorAll(".cam-btn").forEach(b => b.addEventListener("click", () => {
-  const m = b.dataset.cam;
-  if (m === "isoTop") { state.cam3d.az = -0.55; state.cam3d.el = 0.68; }
-  else if (m === "isoBot") { state.cam3d.az = -0.55; state.cam3d.el = -0.68; }
-  else if (m === "top") { state.cam3d.az = 0; state.cam3d.el = 1.52; }
-  else if (m === "bottom") { state.cam3d.az = 0; state.cam3d.el = -1.52; }
-  else if (m === "edge") { state.cam3d.az = 0.12; state.cam3d.el = 0.08; }
+  set3dPreset(b.dataset.cam);
   draw3d();
 }));
 document.getElementById("btn3dInteractive").addEventListener("click", () => {

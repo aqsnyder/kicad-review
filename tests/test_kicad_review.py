@@ -248,3 +248,39 @@ def test_cli_commands(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     rc = main(["guide"])
     assert rc == 0
     assert "kicad-review" in capsys.readouterr().out
+
+
+def test_spice_multisheet_freshness_flow_layers_and_3d_bounds(tmp_path: Path):
+    from kicad_review.project import schematic_hierarchy_sha256
+
+    proj = _make_sample_project(tmp_path)
+    # Write a fresh multi-sheet hash matching kicad-spice's format
+    h = schematic_hierarchy_sha256(proj / "demo_board.kicad_sch")
+    summ_path = proj / "demo_board.spice" / "startup" / "summary.json"
+    summ = json.loads(summ_path.read_text(encoding="utf-8"))
+    summ["schematic"] = {
+        "file": "demo_board.kicad_sch",
+        "sha256": h,
+        "files": ["demo_board.kicad_sch", "power.kicad_sch"],
+    }
+    summ_path.write_text(json.dumps(summ), encoding="utf-8")
+
+    _, payload = build_review_bundle(proj, embed_images=False)
+    assert payload["spice"]["circuits"][0]["fresh"] is True
+    assert not any("Stale SPICE" in f["title"] for f in payload["findings"])
+
+    # Flow PCB segments must carry their copper layer ID as 5th element
+    for ch in payload["flow"]["channels"]:
+        for seg in ch["pcb_segs"]:
+            assert len(seg) == 5
+            assert isinstance(seg[4], int)
+
+    # R1 has two pads at x=-0.8 and x=+0.8 with no Fab lines -> m3d width must span both pads (> 2.0 mm)
+    r1 = next(fp for fp in payload["pcb"]["fps"] if fp["r"] == "R1")
+    assert r1["m3d"]["w"] >= 2.2
+
+    html = render_html(payload)
+    assert "compCombo" in html
+    assert "btnSchFull" in html
+    assert "rotate3dTrackball" in html
+    assert "gstatic.com" not in html

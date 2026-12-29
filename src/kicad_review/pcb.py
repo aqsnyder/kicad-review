@@ -82,7 +82,7 @@ def _build_outline_polygon(edges: list[list[Any]]) -> list[list[int | float]]:
         if e[0] == "L":
             segs.append([(float(e[1]), float(e[2])), (float(e[3]), float(e[4]))])
         elif e[0] == "A":
-            segs.append(sample_arc(e[1], e[2], e[3], e[4], e[5], e[6], segments=8))
+            segs.append(sample_arc(e[1], e[2], e[3], e[4], e[5], e[6], segments=24))
     if not segs:
         return []
 
@@ -110,8 +110,8 @@ def _build_outline_polygon(edges: list[list[Any]]) -> list[list[int | float]]:
         pts = list(reversed(segs[best_i])) if best_rev else segs[best_i]
         chain.extend(pts[1:])
 
-    simp = dp_simplify(chain, eps=0.08)
-    return [[rd(x), rd(y)] for x, y in simp]
+    simp = dp_simplify(chain, eps=0.015)
+    return [[rd(x, 2), rd(y, 2)] for x, y in simp]
 
 
 def parse_pcb(
@@ -296,7 +296,7 @@ def parse_pcb(
         li = layer_idx.get(lay[1])
         if li is None:
             continue
-        pts = sample_arc(float(s[1]), float(s[2]), float(m[1]), float(m[2]), float(e[1]), float(e[2]), 6)
+        pts = sample_arc(float(s[1]), float(s[2]), float(m[1]), float(m[2]), float(e[1]), float(e[2]), 16)
         nname = short_names.get(int(n[1]), "")
         wv = rd(w[1])
         for i in range(len(pts) - 1):
@@ -313,12 +313,11 @@ def parse_pcb(
             nname = short_names.get(int(n[1]), "") if n else ""
             vias.append([nname, rd(at[1]), rd(at[2]), rd(sz[1]), rd(dr[1])])
 
-    # Copper zones (exclude KiCad 9 teardrop zones)
+    # Copper zones (including unconnected thermal pours and KiCad 9 teardrop fillets)
     zones: list[list[Any]] = []
     for z in children(tree, "zone"):
         attr = child(z, "attr")
-        if attr and any(isinstance(c, list) and c and c[0] == "teardrop" for c in attr[1:]):
-            continue
+        is_teardrop = 1 if (attr and any(isinstance(c, list) and c and c[0] == "teardrop" for c in attr[1:])) else 0
         lay_node = child(z, "layer")
         if not lay_node:
             continue
@@ -333,20 +332,19 @@ def parse_pcb(
             nname = _strip_net_prefix(net_name_node[1])
         else:
             nname = ""
-        if not nname:
-            continue
         for fpoly in children(z, "filled_polygon"):
             pts_node = child(fpoly, "pts")
             if not pts_node:
                 continue
             raw = [(float(pt[1]), float(pt[2])) for pt in pts_node[1:] if isinstance(pt, list) and pt[0] == "xy"]
-            eps = 0.14 if len(raw) < 1200 else 0.25
+            # Fine tolerance preserves smooth curved clearances, thermal reliefs, and teardrops
+            eps = 0.015 if len(raw) < 6000 else 0.03
             simp = dp_simplify(raw, eps=eps)
             if len(simp) >= 3:
                 flat: list[int | float] = []
                 for x, y in simp:
-                    flat.extend([rd(x, 1), rd(y, 1)])
-                zones.append([li, nname, flat])
+                    flat.extend([rd(x, 2), rd(y, 2)])
+                zones.append([li, nname, flat, is_teardrop])
 
     # Board silkscreen texts
     gr_texts: list[list[Any]] = []
@@ -361,6 +359,46 @@ def parse_pcb(
         fnt = child(eff, "font") if eff else None
         sz = rd(child(fnt, "size")[1], 1) if (fnt and child(fnt, "size")) else 1.0
         gr_texts.append([0 if lay[1] == "F.SilkS" else 1, txt, rd(at[1], 1), rd(at[2], 1), ang, sz])
+
+    # Board-level silkscreen graphics (lines, arcs, circles, rects, polygons)
+    gr_silks: list[list[Any]] = []
+    for item in tree[1:]:
+        if not isinstance(item, list) or not item:
+            continue
+        tag = item[0]
+        if tag not in ("gr_line", "gr_arc", "gr_circle", "gr_rect", "gr_poly"):
+            continue
+        lay = child(item, "layer")
+        if not lay or lay[1] not in ("F.SilkS", "B.SilkS"):
+            continue
+        s_side = 0 if lay[1] == "F.SilkS" else 1
+        if tag == "gr_line":
+            s, e = child(item, "start"), child(item, "end")
+            if s and e:
+                gr_silks.append(["L", s_side, rd(s[1], 2), rd(s[2], 2), rd(e[1], 2), rd(e[2], 2)])
+        elif tag == "gr_arc":
+            s, m, e = child(item, "start"), child(item, "mid"), child(item, "end")
+            if s and m and e:
+                gr_silks.append(["A", s_side, rd(s[1], 2), rd(s[2], 2), rd(m[1], 2), rd(m[2], 2), rd(e[1], 2), rd(e[2], 2)])
+        elif tag == "gr_circle":
+            c, e = child(item, "center"), child(item, "end")
+            if c and e:
+                r = math.hypot(float(e[1]) - float(c[1]), float(e[2]) - float(c[2]))
+                gr_silks.append(["C", s_side, rd(c[1], 2), rd(c[2], 2), rd(r, 2)])
+        elif tag == "gr_rect":
+            s, e = child(item, "start"), child(item, "end")
+            if s and e:
+                gr_silks.append(["R", s_side, rd(s[1], 2), rd(s[2], 2), rd(e[1], 2), rd(e[2], 2)])
+        elif tag == "gr_poly":
+            pts_node = child(item, "pts")
+            if pts_node:
+                raw = [(float(pt[1]), float(pt[2])) for pt in pts_node[1:] if isinstance(pt, list) and pt[0] == "xy"]
+                simp = dp_simplify(raw, eps=0.025)
+                if len(simp) >= 3:
+                    flat = []
+                    for x, y in simp:
+                        flat.extend([rd(x, 2), rd(y, 2)])
+                    gr_silks.append(["F", s_side, flat])
 
     # Footprints
     fp_tpls: dict[str, list[Any]] = {}
@@ -441,19 +479,23 @@ def parse_pcb(
                         if c and e:
                             r = math.hypot(float(e[1]) - float(c[1]), float(e[2]) - float(c[2]))
                             tpl.append(["C", gkind, rd(c[1]), rd(c[2]), rd(r)])
+                    elif k == "fp_arc":
+                        s, m, e = child(item, "start"), child(item, "mid"), child(item, "end")
+                        if s and m and e:
+                            tpl.append(["A", gkind, rd(s[1]), rd(s[2]), rd(m[1]), rd(m[2]), rd(e[1]), rd(e[2])])
                     elif k == "fp_poly":
                         pts_node = child(item, "pts")
                         if pts_node and gkind == 0:
                             raw = [(float(pt[1]), float(pt[2])) for pt in pts_node[1:] if isinstance(pt, list) and pt[0] == "xy"]
-                            simp = dp_simplify(raw, eps=0.06)
+                            simp = dp_simplify(raw, eps=0.025)
                             if len(simp) >= 3:
                                 flat: list[int | float] = []
                                 for u, v in simp:
-                                    flat.extend([rd(u), rd(v)])
+                                    flat.extend([rd(u, 2), rd(v, 2)])
                                 tpl.append(["F", 0, flat])
             fp_tpls[lib] = tpl
 
-        # Gather body bounds from Fab/CrtYd or pads for 3D extrusion
+        # Gather body bounds from Fab (excluding tiny <0.4 mm Pin-1 polarity dots) or pads for 3D extrusion
         for item in fp[2:]:
             if not isinstance(item, list) or not item:
                 continue
@@ -464,8 +506,16 @@ def parse_pcb(
                     if s and e:
                         lxs.extend([float(s[1]), float(e[1])])
                         lys.extend([float(s[2]), float(e[2])])
+                elif item[0] == "fp_circle":
+                    c, e = child(item, "center"), child(item, "end")
+                    if c and e:
+                        r = math.hypot(float(e[1]) - float(c[1]), float(e[2]) - float(c[2]))
+                        if r >= 0.4:
+                            lxs.extend([float(c[1]) - r, float(c[1]) + r])
+                            lys.extend([float(c[2]) - r, float(c[2]) + r])
+        has_fab_bounds = bool(lxs)
 
-        # Handle logo silkscreen polygons concisely (keep silhouette for overlap detection & display)
+        # Preserve full silkscreen logo artwork at fine tolerance (0.025 mm / 0.01 mm precision)
         logo_polys: list[list[int | float]] | None = None
         if ref.startswith("LOGO") or "logo" in lib.lower():
             raw_polys = [
@@ -474,9 +524,8 @@ def parse_pcb(
             ]
             if raw_polys:
                 logo_polys = []
-                # Cap total points for very complex bitmaps
-                eps = 0.35 if len(raw_polys) <= 10 else 0.8
-                for it in raw_polys[:20]:
+                eps = 0.02 if len(raw_polys) <= 25 else 0.03
+                for it in raw_polys:
                     pts_node = child(it, "pts")
                     if not pts_node:
                         continue
@@ -486,11 +535,13 @@ def parse_pcb(
                         flat = []
                         for u, v in simp:
                             bx, by = xform_pcb(fx, fy, fang, u, v)
-                            flat.extend([rd(bx, 1), rd(by, 1)])
+                            flat.extend([rd(bx, 2), rd(by, 2)])
                         logo_polys.append(flat)
 
         # Pads
         pads: list[list[Any]] = []
+        pad_lxs: list[float] = []
+        pad_lys: list[float] = []
         for p in children(fp, "pad"):
             pnum, ptype, pshape = p[1], p[2], p[3]
             pat = child(p, "at")
@@ -503,15 +554,27 @@ def parse_pcb(
             pdrill = child(p, "drill")
             pnet = child(p, "net")
             nname = short_names.get(int(pnet[1]), "") if pnet else ""
-            px, py = xform_pcb(fx, fy, fang, float(pat[1]), float(pat[2]))
+            lx_p, ly_p = float(pat[1]), float(pat[2])
+            px, py = xform_pcb(fx, fy, fang, lx_p, ly_p)
             pang = float(pat[3]) if len(pat) > 3 else fang
             pw, ph = float(psize[1]), float(psize[2])
-            if not lxs:
-                lxs.extend([float(pat[1]) - pw / 2, float(pat[1]) + pw / 2])
-                lys.extend([float(pat[2]) - ph / 2, float(pat[2]) + ph / 2])
+            pad_lxs.append(lx_p)
+            pad_lys.append(ly_p)
+            if not has_fab_bounds:
+                lxs.extend([lx_p - pw / 2, lx_p + pw / 2])
+                lys.extend([ly_p - ph / 2, ly_p + ph / 2])
 
             tc = 0 if ptype == "smd" else (1 if ptype == "thru_hole" else 2)
-            sc = 1 if pshape == "circle" else (2 if pshape == "custom" else 0)
+            if pshape == "circle":
+                sc = 1
+            elif pshape == "custom":
+                sc = 2
+            elif pshape == "oval":
+                sc = 3
+            elif pshape == "roundrect":
+                sc = 4
+            else:
+                sc = 0
             lm = 0
             if players:
                 if "*.Cu" in players[1:]:
@@ -522,11 +585,15 @@ def parse_pcb(
                             lm |= 1 << layer_idx[lname]
             zc_node = child(p, "zone_connect")
             zc = int(zc_node[1]) if zc_node and len(zc_node) > 1 else -1
+            rr_node = child(p, "roundrect_rratio")
+            rr = rd(rr_node[1], 2) if rr_node and len(rr_node) > 1 else 0.25
 
             pad_arr: list[Any] = [
                 pnum, tc, sc, rd(px), rd(py), rd(pw), rd(ph), rd(pang, 0),
                 rd(pdrill[1]) if pdrill else 0, nname, lm, zc
             ]
+            if pshape == "roundrect":
+                pad_arr.append(rr)
             if pshape == "custom":
                 prims = child(p, "primitives")
                 if prims:
@@ -561,7 +628,48 @@ def parse_pcb(
         dnp = fp_dnp or bool(sch_b.get("dnp", False))
 
         box3d = _estimate_3d_part(ref, lib, val, pads, bw, bh)
-        box3d.update({"w": rd(max(0.8, bw)), "d": rd(max(0.8, bh)), "cx": rd(bcx), "cy": rd(bcy)})
+        box3d.update({
+            "w": rd(max(0.8, bw)),
+            "d": rd(max(0.8, bh)),
+            "cx": rd(bcx),
+            "cy": rd(bcy),
+            "fab": 1 if has_fab_bounds else 0,
+        })
+
+        # Auto-detect Right-Angle (side-entry) vs Vertical connectors from pad offset or naming
+        if box3d["kind"] == "conn":
+            lu = f"{lib} {val}".lower()
+            is_ra_name = bool(
+                re.search(r"\bs\d+b[-_]?xh\b", lu)
+                or any(k in lu for k in ("rightangle", "right_angle", "horizontal", "side_entry", "usb", "rj45", "s4bxh"))
+            )
+            pcx = sum(pad_lxs) / len(pad_lxs) if pad_lxs else cx_loc
+            pcy = sum(pad_lys) / len(pad_lys) if pad_lys else cy_loc
+            odx, ody = cx_loc - pcx, cy_loc - pcy
+            off_dist = math.hypot(odx, ody)
+            if off_dist > 0.18 * min(bw, bh) or is_ra_name:
+                box3d["orient"] = "ra"
+                # Snap mating direction to dominant local axis (+X, -X, +Y, -Y in KiCad local coords)
+                if abs(odx) >= abs(ody):
+                    box3d["mdir"] = [1 if odx >= 0 else -1, 0]
+                else:
+                    box3d["mdir"] = [0, 1 if ody >= 0 else -1]
+                # Store pad centroid in PCB world coords so rear pin bay aligns cleanly
+                wpcx, wpcy = xform_pcb(fx, fy, fang, pcx, pcy)
+                box3d["pcx"] = rd(wpcx)
+                box3d["pcy"] = rd(wpcy)
+                if "xh" in lu:
+                    box3d["h"] = 5.75
+            else:
+                box3d["orient"] = "v"
+
+        # Standoff / nut inner bore diameter from NPTH drill or flange ratio
+        if box3d["kind"] == "cyl":
+            drills = [p[8] for p in pads if p[8] > 0]
+            if drills:
+                box3d["bore"] = rd(min(max(drills) * 0.65, min(bw, bh) * 0.56), 2)
+            else:
+                box3d["bore"] = rd(min(bw, bh) * 0.48, 2)
 
         fp_obj: dict[str, Any] = {
             "r": ref,
@@ -615,6 +723,7 @@ def parse_pcb(
         "vias": vias,
         "zones": zones,
         "texts": gr_texts,
+        "silks": gr_silks,
         "tpls": fp_tpls,
         "fps": footprints,
     }

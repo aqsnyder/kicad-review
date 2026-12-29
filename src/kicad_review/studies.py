@@ -13,7 +13,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from .project import KiCadProject
+from .project import KiCadProject, schematic_hierarchy_sha256, sha256_file
 
 
 def encode_image_data_uri(path: Path, max_dim: int = 1280, quality: int = 82) -> str:
@@ -68,7 +68,22 @@ def collect_spice_studies(project: KiCadProject, embed_images: bool = True) -> d
 
         sch_meta = summ.get("schematic", {})
         rec_sha = sch_meta.get("sha256", "")
-        fresh = bool(rec_sha and project.sch_sha256 and rec_sha == project.sch_sha256)
+        valid_shas = {s for s in (project.sch_hierarchy_sha256, project.sch_sha256) if s}
+        rec_files = sch_meta.get("files")
+        if isinstance(rec_files, list) and rec_files and project.sch_path:
+            files_sha = schematic_hierarchy_sha256(project.sch_path, [str(x) for x in rec_files])
+            if files_sha:
+                valid_shas.add(files_sha)
+        sch_fresh = bool(rec_sha and rec_sha in valid_shas)
+
+        sidecar_meta = summ.get("sidecar", {})
+        sidecar_fresh = True
+        if isinstance(sidecar_meta, dict) and sidecar_meta.get("file") and sidecar_meta.get("sha256"):
+            sc_path = project.project_dir / str(sidecar_meta["file"])
+            if sc_path.is_file():
+                sidecar_fresh = sha256_file(sc_path) == sidecar_meta["sha256"]
+
+        fresh = sch_fresh and sidecar_fresh
 
         # Collect plots (PNGs) in this study folder
         plots: list[dict[str, Any]] = []

@@ -22,12 +22,21 @@ def _classify_net(net: str) -> str:
     return "signal"
 
 
-def _order_segments(segs: list[tuple[float, float, float, float]], start_pt: tuple[float, float] | None) -> list[list[int | float]]:
+def _order_segments(
+    segs: list[tuple[Any, ...]],
+    start_pt: tuple[float, float] | None,
+) -> list[list[int | float]]:
     """Orient track/wire segments outward from start_pt via BFS so flow particles move directionally."""
     if not segs:
         return []
     if start_pt is None:
-        return [[rd(a), rd(b), rd(c), rd(d)] for a, b, c, d in segs]
+        out: list[list[int | float]] = []
+        for s in segs:
+            row: list[int | float] = [rd(s[0]), rd(s[1]), rd(s[2]), rd(s[3])]
+            if len(s) > 4:
+                row.append(int(s[4]))
+            out.append(row)
+        return out
 
     # Build endpoint adjacency within 0.35 mm tolerance
     def _dist(p: tuple[float, float], q: tuple[float, float]) -> float:
@@ -43,7 +52,8 @@ def _order_segments(segs: list[tuple[float, float, float, float]], start_pt: tup
         best_d = 1e9
         best_flip = False
         for i in remaining:
-            x1, y1, x2, y2 = segs[i]
+            s = segs[i]
+            x1, y1, x2, y2 = s[0], s[1], s[2], s[3]
             for fp in frontier:
                 d1 = _dist(fp, (x1, y1))
                 d2 = _dist(fp, (x2, y2))
@@ -54,10 +64,14 @@ def _order_segments(segs: list[tuple[float, float, float, float]], start_pt: tup
         if best_idx == -1:
             break
         remaining.remove(best_idx)
-        x1, y1, x2, y2 = segs[best_idx]
+        s = segs[best_idx]
+        x1, y1, x2, y2 = s[0], s[1], s[2], s[3]
         if best_flip:
             x1, y1, x2, y2 = x2, y2, x1, y1
-        ordered.append([rd(x1), rd(y1), rd(x2), rd(y2)])
+        row = [rd(x1), rd(y1), rd(x2), rd(y2)]
+        if len(s) > 4:
+            row.append(int(s[4]))
+        ordered.append(row)
         frontier.append((x2, y2))
 
     return ordered
@@ -79,11 +93,11 @@ def build_flow_model(
             if net and not net.startswith("unconnected"):
                 net_pads[net].append((fp["r"], str(p[0]), float(p[3]), float(p[4])))
 
-    # Group PCB tracks by net
-    pcb_tracks_by_net: dict[str, list[tuple[float, float, float, float]]] = defaultdict(list)
+    # Group PCB tracks by net (preserving copper layer ID as 5th tuple element)
+    pcb_tracks_by_net: dict[str, list[tuple[float, float, float, float, int]]] = defaultdict(list)
     for t in pcb.get("tracks", []):
         if t[1]:
-            pcb_tracks_by_net[t[1]].append((float(t[3]), float(t[4]), float(t[5]), float(t[6])))
+            pcb_tracks_by_net[t[1]].append((float(t[3]), float(t[4]), float(t[5]), float(t[6]), int(t[0])))
 
     # Group default-sheet schematic wires by net
     sch_wires_by_net: dict[str, list[tuple[float, float, float, float]]] = defaultdict(list)
@@ -167,6 +181,7 @@ def build_flow_model(
                             "text": f"{net}: {ri.get('current_A', '?')} A ({ri.get('drop_mV', 0):.1f} mV)",
                             "x": rd((mid[0] + mid[2]) / 2),
                             "y": rd((mid[1] + mid[3]) / 2),
+                            "lid": mid[4] if len(mid) > 4 else None,
                         }
                     )
 

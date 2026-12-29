@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+_SHEETFILE_RE = re.compile(r'\(property\s+"Sheet ?file"\s+"([^"]+)"')
 
 
 @dataclass
@@ -23,6 +26,7 @@ class KiCadProject:
     git: dict[str, Any] = field(default_factory=dict)
     pcb_sha256: str = ""
     sch_sha256: str = ""
+    sch_hierarchy_sha256: str = ""
 
 
 def sha256_file(path: Path | None) -> str:
@@ -32,6 +36,47 @@ def sha256_file(path: Path | None) -> str:
     with path.open("rb") as f:
         for chunk in iter(lambda: f.read(65536), b""):
             h.update(chunk)
+    return h.hexdigest()
+
+
+def discover_schematic_files(root_sch: Path | None) -> list[Path]:
+    """Return the root schematic and all sub-sheets referenced via Sheetfile."""
+    if root_sch is None or not root_sch.is_file():
+        return []
+    seen: list[Path] = []
+    todo: list[Path] = [root_sch]
+    while todo:
+        f = todo.pop(0)
+        if f in seen or not f.is_file():
+            continue
+        seen.append(f)
+        try:
+            text = f.read_text(encoding="utf-8", errors="replace")
+        except Exception:
+            continue
+        for m in _SHEETFILE_RE.findall(text):
+            sub = (f.parent / m).resolve()
+            if sub.is_file() and sub not in seen:
+                todo.append(sub)
+    return seen
+
+
+def schematic_hierarchy_sha256(
+    root_sch: Path | None,
+    sheet_files: list[str] | None = None,
+) -> str:
+    """Compute the composite multi-sheet SHA-256 matching kicad-spice."""
+    if root_sch is None or not root_sch.is_file():
+        return ""
+    if sheet_files:
+        files = [root_sch.parent / name for name in sheet_files if (root_sch.parent / name).is_file()]
+    else:
+        files = discover_schematic_files(root_sch)
+    if not files:
+        return ""
+    h = hashlib.sha256()
+    for f in sorted(files, key=lambda p: p.name):
+        h.update(f.name.encode() + b"\0" + sha256_file(f).encode() + b"\n")
     return h.hexdigest()
 
 
@@ -143,4 +188,5 @@ def discover_project(target: str | Path) -> KiCadProject:
         git=_git_info(proj_dir),
         pcb_sha256=sha256_file(pcb_path),
         sch_sha256=sha256_file(sch_path),
+        sch_hierarchy_sha256=schematic_hierarchy_sha256(sch_path),
     )
