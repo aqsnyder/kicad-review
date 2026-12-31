@@ -2,12 +2,24 @@
 
 from __future__ import annotations
 
+import glob
 import math
+import os
 import re
 from pathlib import Path
 from typing import Any
 
-from .sexpr import child, children, dp_simplify, parse_sexpr, rd, sample_arc, xform_pcb
+from .sexpr import (
+    child,
+    children,
+    dp_simplify,
+    is_hidden,
+    parse_sexpr,
+    rd,
+    sample_arc,
+    text_style,
+    xform_pcb,
+)
 
 _VAR_RE = re.compile(r"\$\{([^}]+)\}")
 
@@ -47,6 +59,19 @@ def _expand_vars(text: str, vars_map: dict[str, str]) -> str:
     return _VAR_RE.sub(lambda m: vars_map.get(m.group(1), m.group(0)), text)
 
 
+def _drill_width(node: list[Any] | None) -> float:
+    """Width of a hole. A slot, `(drill oval W H)`, counts by its narrow side; an offset alone is no hole."""
+    sizes = [float(v) for v in (node or [])[1:] if isinstance(v, str) and v != "oval"]
+    return min(sizes) if sizes else 0.0
+
+
+def _slot_size(node: list[Any] | None) -> list[int | float] | None:
+    """[width, height] of an oval hole, None for a round one."""
+    if not node or len(node) < 4 or node[1] != "oval" or not isinstance(node[3], str):
+        return None
+    return [rd(node[2]), rd(node[3])]
+
+
 def _strip_net_prefix(name: str) -> str:
     """Shorten single-sheet hierarchical prefixes like /Sheet/NET -> NET when unambiguous."""
     if name.startswith("/") and name.count("/") >= 2:
@@ -58,6 +83,38 @@ _STEP_CP_RE = re.compile(
     r"#(\d+)\s*=\s*CARTESIAN_POINT\s*\([^,]*,\s*\(\s*([-0-9.eE+]+)\s*,\s*([-0-9.eE+]+)\s*,\s*([-0-9.eE+]+)\s*\)"
 )
 _STEP_VP_RE = re.compile(r"VERTEX_POINT\s*\([^,]*,\s*#(\d+)\s*\)")
+
+
+def _model_path(raw: str, proj_dir: Path) -> Path | None:
+    """The STEP file behind a footprint's model entry, in the project or in KiCad's own library."""
+    raw = raw.replace("${KIPRJMOD}", str(proj_dir)).replace("\\", "/")
+    m = re.match(r"\$\{(KICAD\d*_3DMODEL_DIR|KISYS3DMOD)\}/(.*)", raw)
+    if m:
+        cands = [Path(folder) / m.group(2) for folder in _library_model_dirs(m.group(1))]
+    elif "${" in raw:
+        return None
+    else:
+        cands = [Path(raw) if Path(raw).is_absolute() else proj_dir / raw]
+    for path in cands:
+        # Footprints that name a .wrl have the same model as .step beside it
+        for p in (path, path.with_suffix(".step"), path.with_suffix(".stp")):
+            if p.suffix.lower() in (".step", ".stp") and p.is_file():
+                return p
+    return None
+
+
+def _library_model_dirs(var: str) -> list[str]:
+    """Where KiCad's 3D models lie: the variable itself, its siblings, then the usual install folders."""
+    found = [os.environ[var]] if os.environ.get(var) else []
+    found += [v for k, v in sorted(os.environ.items()) if re.fullmatch(r"KICAD\d+_3DMODEL_DIR", k) and v]
+    for pattern in (
+        "/usr/share/kicad/3dmodels",
+        "/usr/local/share/kicad/3dmodels",
+        "/Applications/KiCad*/KiCad.app/Contents/SharedSupport/3dmodels",
+        "C:/Program Files/KiCad/*/share/kicad/3dmodels",
+    ):
+        found += sorted(glob.glob(pattern), reverse=True)
+    return list(dict.fromkeys(found))
 
 
 def _step_model_dims_mm(
@@ -175,41 +232,106 @@ def _estimate_3d_part(ref: str, lib: str, val: str, pads: list[Any], bw: float, 
     return {"h": 1.0, "kind": "box", "col": "#3b4252"}
 
 
-def _build_outline_polygon(edges: list[list[Any]]) -> list[list[int | float]]:
-    """Stitch Edge.Cuts segments/arcs into an ordered closed 2D polygon for substrate/3D."""
-    segs: list[list[tuple[float, float]]] = []
-    for e in edges:
-        if e[0] == "L":
-            segs.append([(float(e[1]), float(e[2])), (float(e[3]), float(e[4]))])
-        elif e[0] == "A":
-            segs.append(sample_arc(e[1], e[2], e[3], e[4], e[5], e[6], segments=24))
-    if not segs:
-        return []
+def _edge_cuts(
+    node: list[Any], prefix: str, at: tuple[float, float, float] = (0.0, 0.0, 0.0)
+) -> list[list[Any]]:
+    """Edge.Cuts shapes of the board ("gr_") or of a footprint ("fp_") as lines and three-point arcs."""
+    edges: list[list[Any]] = []
+
+    def _pt(x: float | str, y: float | str) -> tuple[int | float, int | float]:
+        bx, by = xform_pcb(at[0], at[1], at[2], float(x), float(y))
+        return rd(bx), rd(by)
+
+    def _closed(pts: list[tuple[float, float]]) -> None:
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            edges.append(["L", *_pt(*a), *_pt(*b)])
+
+    for item in node[1:]:
+        if not isinstance(item, list) or not item or not str(item[0]).startswith(prefix):
+            continue
+        lay = child(item, "layer")
+        if not lay or lay[1] != "Edge.Cuts":
+            continue
+        kind = item[0][len(prefix):]
+        s, m, e, c = (child(item, k) for k in ("start", "mid", "end", "center"))
+        if kind == "line" and s and e:
+            edges.append(["L", *_pt(s[1], s[2]), *_pt(e[1], e[2])])
+        elif kind == "arc" and s and m and e:
+            edges.append(["A", *_pt(s[1], s[2]), *_pt(m[1], m[2]), *_pt(e[1], e[2])])
+        elif kind == "rect" and s and e:
+            (x1, x2), (y1, y2) = sorted((float(s[1]), float(e[1]))), sorted((float(s[2]), float(e[2])))
+            rad = child(item, "radius")
+            r = min(float(rad[1]), (x2 - x1) / 2, (y2 - y1) / 2) if rad else 0.0
+            if r <= 0:
+                _closed([(x1, y1), (x2, y1), (x2, y2), (x1, y2)])
+                continue
+            c = r * (1 - math.sqrt(0.5))  # how far the middle of a rounded corner lies inside its two sides
+            corners = [
+                ((x1, y1 + r), (x1 + c, y1 + c), (x1 + r, y1)),
+                ((x2 - r, y1), (x2 - c, y1 + c), (x2, y1 + r)),
+                ((x2, y2 - r), (x2 - c, y2 - c), (x2 - r, y2)),
+                ((x1 + r, y2), (x1 + c, y2 - c), (x1, y2 - r)),
+            ]
+            for (start, mid, end), (after, _, _) in zip(corners, corners[1:] + corners[:1]):
+                edges.append(["A", *_pt(*start), *_pt(*mid), *_pt(*end)])
+                edges.append(["L", *_pt(*end), *_pt(*after)])
+        elif kind == "circle" and c and e:
+            x, y = float(c[1]), float(c[2])
+            r = math.hypot(float(e[1]) - x, float(e[2]) - y)
+            edges.append(["A", *_pt(x - r, y), *_pt(x, y - r), *_pt(x + r, y)])
+            edges.append(["A", *_pt(x + r, y), *_pt(x, y + r), *_pt(x - r, y)])
+        elif kind == "poly" and child(item, "pts"):
+            _closed([(float(p[1]), float(p[2])) for p in children(child(item, "pts"), "xy")])
+    return edges
+
+
+def _edge_points(edge: list[Any]) -> list[tuple[float, float]]:
+    """Points along one Edge.Cuts shape: a line's two ends, or an arc followed in short steps."""
+    if edge[0] == "A":
+        return sample_arc(edge[1], edge[2], edge[3], edge[4], edge[5], edge[6], segments=24)
+    return [(float(edge[1]), float(edge[2])), (float(edge[3]), float(edge[4]))]
+
+
+def _outline_rings(edges: list[list[Any]]) -> list[list[tuple[float, float]]]:
+    """Stitch Edge.Cuts segments/arcs into closed rings: one per board, panel piece or cut-out."""
+    segs = [_edge_points(e) for e in edges]
 
     used = [False] * len(segs)
-    chain: list[tuple[float, float]] = list(segs[0])
-    used[0] = True
+    rings: list[list[tuple[float, float]]] = []
+    for first in range(len(segs)):
+        if used[first]:
+            continue
+        chain: list[tuple[float, float]] = list(segs[first])
+        used[first] = True
+        while True:
+            end = chain[-1]
+            # A ring that has come back to its start is complete, however near the next one is
+            if len(chain) >= 4 and math.hypot(end[0] - chain[0][0], end[1] - chain[0][1]) <= 0.05:
+                break
+            best_i = -1
+            best_d = 1e9
+            best_rev = False
+            for i, s in enumerate(segs):
+                if used[i]:
+                    continue
+                d0 = math.hypot(s[0][0] - end[0], s[0][1] - end[1])
+                d1 = math.hypot(s[-1][0] - end[0], s[-1][1] - end[1])
+                if d0 < best_d:
+                    best_d, best_i, best_rev = d0, i, False
+                if d1 < best_d:
+                    best_d, best_i, best_rev = d1, i, True
+            if best_i == -1 or best_d > 1.5:
+                break
+            used[best_i] = True
+            pts = list(reversed(segs[best_i])) if best_rev else segs[best_i]
+            chain.extend(pts[1:])
+        ring = _clean_ring(chain)
+        if len(ring) >= 3 and abs(_ring_area(ring)) > 0.01:
+            rings.append(ring)
+    return rings
 
-    for _ in range(len(segs) - 1):
-        end = chain[-1]
-        best_i = -1
-        best_d = 1e9
-        best_rev = False
-        for i, s in enumerate(segs):
-            if used[i]:
-                continue
-            d0 = math.hypot(s[0][0] - end[0], s[0][1] - end[1])
-            d1 = math.hypot(s[-1][0] - end[0], s[-1][1] - end[1])
-            if d0 < best_d:
-                best_d, best_i, best_rev = d0, i, False
-            if d1 < best_d:
-                best_d, best_i, best_rev = d1, i, True
-        if best_i == -1 or best_d > 1.5:
-            break
-        used[best_i] = True
-        pts = list(reversed(segs[best_i])) if best_rev else segs[best_i]
-        chain.extend(pts[1:])
 
+def _clean_ring(chain: list[tuple[float, float]]) -> list[tuple[float, float]]:
     simp = dp_simplify(chain, eps=0.015)
     # Remove duplicate consecutive vertices and redundant closing vertex so triangulation stays clean
     clean: list[tuple[float, float]] = []
@@ -218,7 +340,104 @@ def _build_outline_polygon(edges: list[list[Any]]) -> list[list[int | float]]:
             clean.append(pt)
     if len(clean) >= 2 and math.hypot(clean[-1][0] - clean[0][0], clean[-1][1] - clean[0][1]) <= 1e-3:
         clean.pop()
-    return [[rd(x, 2), rd(y, 2)] for x, y in clean]
+    return clean
+
+
+def _ring_area(ring: list[tuple[float, float]]) -> float:
+    """Signed area of a closed ring in mm2."""
+    return 0.5 * sum(
+        a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1])
+    )
+
+
+def _inside_ring(pt: tuple[float, float], ring: list[tuple[float, float]]) -> bool:
+    x, y = pt
+    inside = False
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            inside = not inside
+    return inside
+
+
+def _board_pieces(edges: list[list[Any]]) -> list[list[list[list[int | float]]]]:
+    """Every piece of board as [outline, cut-out, ...], the largest piece first.
+
+    One file may hold several boards (a panel, a set of small ones), and a board may have holes milled in it.
+    A ring inside an odd number of others is a cut-out of the smallest one around it.
+    """
+    rings = sorted(_outline_rings(edges), key=lambda r: -abs(_ring_area(r)))
+    pieces: list[list[list[tuple[float, float]]]] = []
+    owner: dict[int, int] = {}
+    for i, ring in enumerate(rings):
+        around = [j for j in range(i) if _inside_ring(ring[0], rings[j])]
+        if len(around) % 2 and around[-1] in owner:
+            pieces[owner[around[-1]]].append(ring)
+        else:
+            owner[i] = len(pieces)
+            pieces.append([ring])
+    return [[[[rd(x, 2), rd(y, 2)] for x, y in ring] for ring in piece] for piece in pieces]
+
+
+def _printed_reference(node: list[Any], fx: float, fy: float, fang: float) -> list[Any] | None:
+    """Where a part's reference is printed: [x, y, angle, 1 if it isn't, size, across, along, bold].
+
+    It isn't where it is hidden, and neither where it stands on another layer: test points often keep theirs on Fab.
+    """
+    at = child(node, "at")
+    if not at:
+        return None
+    layer = child(node, "layer")
+    x, y = xform_pcb(fx, fy, fang, float(at[1]), float(at[2]))
+    ang = rd(at[3], 0) if len(at) > 3 else 0
+    free = child(node, "unlocked")
+    if 90 < ang % 360 <= 270 and not (free and free[1:] == ["yes"]):
+        ang = (ang + 180) % 360  # KiCad keeps a part's texts upright
+    printed = layer is not None and "SilkS" in layer[1] and not is_hidden(node)
+    return [rd(x, 2), rd(y, 2), ang, 0 if printed else 1, *text_style(node)[:4]]
+
+
+def _footprint_drawing(fp: list[Any]) -> list[Any]:
+    """Silkscreen and fabrication lines of one footprint, in its own coordinates and in an order of their own."""
+    tpl: list[Any] = []
+    for item in fp[2:]:
+        if not isinstance(item, list) or not item:
+            continue
+        k = item[0]
+        gl_node = child(item, "layer")
+        if not gl_node:
+            continue
+        gl = gl_node[1]
+        if gl not in ("F.SilkS", "B.SilkS", "F.Fab", "B.Fab"):
+            continue
+        gkind = 0 if "SilkS" in gl else 1
+        if k == "fp_line":
+            s, e = child(item, "start"), child(item, "end")
+            if s and e:
+                tpl.append(["L", gkind, rd(s[1]), rd(s[2]), rd(e[1]), rd(e[2])])
+        elif k == "fp_rect":
+            s, e = child(item, "start"), child(item, "end")
+            if s and e:
+                tpl.append(["R", gkind, rd(s[1]), rd(s[2]), rd(e[1]), rd(e[2])])
+        elif k == "fp_circle":
+            c, e = child(item, "center"), child(item, "end")
+            if c and e:
+                r = math.hypot(float(e[1]) - float(c[1]), float(e[2]) - float(c[2]))
+                tpl.append(["C", gkind, rd(c[1]), rd(c[2]), rd(r)])
+        elif k == "fp_arc":
+            s, m, e = child(item, "start"), child(item, "mid"), child(item, "end")
+            if s and m and e:
+                tpl.append(["A", gkind, rd(s[1]), rd(s[2]), rd(m[1]), rd(m[2]), rd(e[1]), rd(e[2])])
+        elif k == "fp_poly":
+            pts_node = child(item, "pts")
+            if pts_node and gkind == 0:
+                raw = [(float(pt[1]), float(pt[2])) for pt in pts_node[1:] if isinstance(pt, list) and pt[0] == "xy"]
+                simp = dp_simplify(raw, eps=0.025)
+                if len(simp) >= 3:
+                    flat: list[int | float] = []
+                    for u, v in simp:
+                        flat.extend([rd(u, 2), rd(v, 2)])
+                    tpl.append(["F", 0, flat])
+    return sorted(tpl, key=repr)
 
 
 def parse_pcb(
@@ -389,47 +608,16 @@ def parse_pcb(
         return ""
 
     # Edge.Cuts
-    edges: list[list[Any]] = []
-    bxs: list[float] = []
-    bys: list[float] = []
-    for item in tree[1:]:
-        if not isinstance(item, list) or not item:
-            continue
-        tag = item[0]
-        if tag not in ("gr_line", "gr_arc", "gr_rect", "gr_circle"):
-            continue
-        lay = child(item, "layer")
-        if not lay or lay[1] != "Edge.Cuts":
-            continue
-        if tag == "gr_line":
-            s, e = child(item, "start"), child(item, "end")
-            if s and e:
-                x1, y1, x2, y2 = rd(s[1]), rd(s[2]), rd(e[1]), rd(e[2])
-                edges.append(["L", x1, y1, x2, y2])
-                bxs.extend([x1, x2])
-                bys.extend([y1, y2])
-        elif tag == "gr_arc":
-            s, m, e = child(item, "start"), child(item, "mid"), child(item, "end")
-            if s and m and e:
-                edges.append(["A", rd(s[1]), rd(s[2]), rd(m[1]), rd(m[2]), rd(e[1]), rd(e[2])])
-                bxs.extend([rd(s[1]), rd(m[1]), rd(e[1])])
-                bys.extend([rd(s[2]), rd(m[2]), rd(e[2])])
-        elif tag == "gr_rect":
-            s, e = child(item, "start"), child(item, "end")
-            if s and e:
-                x1, y1, x2, y2 = rd(s[1]), rd(s[2]), rd(e[1]), rd(e[2])
-                edges.extend(
-                    [
-                        ["L", x1, y1, x2, y1],
-                        ["L", x2, y1, x2, y2],
-                        ["L", x2, y2, x1, y2],
-                        ["L", x1, y2, x1, y1],
-                    ]
-                )
-                bxs.extend([x1, x2])
-                bys.extend([y1, y2])
+    edges = _edge_cuts(tree, "gr_")
+    for fp in children(tree, "footprint"):
+        at = child(fp, "at")
+        if at:
+            edges.extend(_edge_cuts(fp, "fp_", (float(at[1]), float(at[2]), float(at[3]) if len(at) > 3 else 0.0)))
+    # An arc bulges beyond its three points, so the size is taken along it
+    bxs: list[float] = [x for e in edges for x, _ in _edge_points(e)]
+    bys: list[float] = [y for e in edges for _, y in _edge_points(e)]
 
-    outline_poly = _build_outline_polygon(edges)
+    pieces = _board_pieces(edges)
 
     # Tracks (segments + arcs)
     tracks: list[list[Any]] = []
@@ -509,10 +697,9 @@ def parse_pcb(
             continue
         txt = _expand_vars(gt[1], vars_map)
         ang = rd(at[3], 0) if len(at) > 3 else 0
-        eff = child(gt, "effects")
-        fnt = child(eff, "font") if eff else None
-        sz = rd(child(fnt, "size")[1], 1) if (fnt and child(fnt, "size")) else 1.0
-        gr_texts.append([0 if lay[1] == "F.SilkS" else 1, txt, rd(at[1], 1), rd(at[2], 1), ang, sz])
+        gr_texts.append(
+            [0 if lay[1] == "F.SilkS" else 1, txt, rd(at[1], 2), rd(at[2], 2), ang, *text_style(gt)[:4]]
+        )
 
     # Board-level silkscreen graphics (lines, arcs, circles, rects, polygons)
     gr_silks: list[list[Any]] = []
@@ -580,13 +767,7 @@ def parse_pcb(
             props_fp[p[1]] = p[2]
             if p[1] == "Reference":
                 ref = p[2]
-                h = child(p, "hide")
-                is_hide = 1 if (h is not None and (len(h) == 1 or h[1] == "yes")) else 0
-                rat = child(p, "at")
-                if rat:
-                    rx, ry = xform_pcb(fx, fy, fang, float(rat[1]), float(rat[2]))
-                    rang = float(rat[3]) if len(rat) > 3 else 0.0
-                    ri = [rd(rx, 1), rd(ry, 1), rd(rang, 0), is_hide]
+                ri = _printed_reference(p, fx, fy, fang)
             elif p[1] == "Value":
                 val = p[2]
 
@@ -595,61 +776,18 @@ def parse_pcb(
             for ft in children(fp, "fp_text"):
                 if len(ft) >= 3 and ft[1] == "reference":
                     ref = ft[2]
-                    h = child(ft, "hide")
-                    is_hide = 1 if (h is not None and (len(h) == 1 or h[1] == "yes")) else 0
-                    rat = child(ft, "at")
-                    if rat:
-                        rx, ry = xform_pcb(fx, fy, fang, float(rat[1]), float(rat[2]))
-                        rang = float(rat[3]) if len(rat) > 3 else 0.0
-                        ri = [rd(rx, 1), rd(ry, 1), rd(rang, 0), is_hide]
+                    ri = _printed_reference(ft, fx, fy, fang)
                 elif len(ft) >= 3 and ft[1] == "value" and not val:
                     val = ft[2]
 
         # Footprint template graphics (SilkS + Fab) + local body bbox for 3D
         lxs: list[float] = []
         lys: list[float] = []
-        if lib not in fp_tpls:
-            tpl: list[Any] = []
-            if not ref.startswith("LOGO") and "logo" not in lib.lower():
-                for item in fp[2:]:
-                    if not isinstance(item, list) or not item:
-                        continue
-                    k = item[0]
-                    gl_node = child(item, "layer")
-                    if not gl_node:
-                        continue
-                    gl = gl_node[1]
-                    if gl not in ("F.SilkS", "B.SilkS", "F.Fab", "B.Fab"):
-                        continue
-                    gkind = 0 if "SilkS" in gl else 1
-                    if k == "fp_line":
-                        s, e = child(item, "start"), child(item, "end")
-                        if s and e:
-                            tpl.append(["L", gkind, rd(s[1]), rd(s[2]), rd(e[1]), rd(e[2])])
-                    elif k == "fp_rect":
-                        s, e = child(item, "start"), child(item, "end")
-                        if s and e:
-                            tpl.append(["R", gkind, rd(s[1]), rd(s[2]), rd(e[1]), rd(e[2])])
-                    elif k == "fp_circle":
-                        c, e = child(item, "center"), child(item, "end")
-                        if c and e:
-                            r = math.hypot(float(e[1]) - float(c[1]), float(e[2]) - float(c[2]))
-                            tpl.append(["C", gkind, rd(c[1]), rd(c[2]), rd(r)])
-                    elif k == "fp_arc":
-                        s, m, e = child(item, "start"), child(item, "mid"), child(item, "end")
-                        if s and m and e:
-                            tpl.append(["A", gkind, rd(s[1]), rd(s[2]), rd(m[1]), rd(m[2]), rd(e[1]), rd(e[2])])
-                    elif k == "fp_poly":
-                        pts_node = child(item, "pts")
-                        if pts_node and gkind == 0:
-                            raw = [(float(pt[1]), float(pt[2])) for pt in pts_node[1:] if isinstance(pt, list) and pt[0] == "xy"]
-                            simp = dp_simplify(raw, eps=0.025)
-                            if len(simp) >= 3:
-                                flat: list[int | float] = []
-                                for u, v in simp:
-                                    flat.extend([rd(u, 2), rd(v, 2)])
-                                tpl.append(["F", 0, flat])
-            fp_tpls[lib] = tpl
+        # Parts of one name can still differ: one on the back is mirrored, one may have been changed on the board
+        tpl = [] if ref.startswith("LOGO") or "logo" in lib.lower() else _footprint_drawing(fp)
+        tpl_key, n = lib, 2
+        while fp_tpls.setdefault(tpl_key, tpl) != tpl:
+            tpl_key, n = f"{lib}#{n}", n + 1
 
         # Gather body bounds from Fab (excluding tiny <0.4 mm Pin-1 polarity dots), with SilkS fallback before pads
         sxs: list[float] = []
@@ -722,7 +860,8 @@ def parse_pcb(
             nname = _resolve_net(pnet) if pnet else ""
             lx_p, ly_p = float(pat[1]), float(pat[2])
             px, py = xform_pcb(fx, fy, fang, lx_p, ly_p)
-            pang = float(pat[3]) if len(pat) > 3 else fang
+            # KiCad writes a pad's angle on the board, not on its part, and leaves out 0
+            pang = float(pat[3]) if len(pat) > 3 else 0.0
             pw, ph = float(psize[1]), float(psize[2])
             pad_lxs.append(lx_p)
             pad_lys.append(ly_p)
@@ -756,7 +895,7 @@ def parse_pcb(
 
             pad_arr: list[Any] = [
                 pnum, tc, sc, rd(px), rd(py), rd(pw), rd(ph), rd(pang, 0),
-                rd(pdrill[1]) if pdrill else 0, nname, lm, zc
+                rd(_drill_width(pdrill)), nname, lm, zc
             ]
             if pshape == "roundrect":
                 pad_arr.append(rr)
@@ -777,6 +916,10 @@ def parse_pcb(
                         if len(flat) >= 6:
                             pad_arr.append(flat)
                             break
+            slot = _slot_size(pdrill)
+            if slot:
+                pad_arr.extend([None] * (13 - len(pad_arr)))
+                pad_arr.append(slot)
             pads.append(pad_arr)
 
         if not has_fab_bounds and sxs and sys_:
@@ -803,6 +946,9 @@ def parse_pcb(
         dnp = fp_dnp or bool(sch_b.get("dnp", False))
 
         box3d = _estimate_3d_part(ref, lib_full, val, pads, bw, bh)
+        if attr_node and "exclude_from_bom" in attr_node[1:] and not children(fp, "model"):
+            # Nothing to buy and no model: contact fingers, test pads, net ties. They stay flat copper.
+            box3d = {"h": 0.0, "kind": "none", "col": "#d4af37"}
         box3d.update({
             "w": rd(max(0.8, bw)),
             "d": rd(max(0.8, bh)),
@@ -856,13 +1002,8 @@ def parse_pcb(
             for mnode in children(fp, "model"):
                 if len(mnode) < 2:
                     continue
-                raw_m = str(mnode[1]).replace("${KIPRJMOD}", str(proj_dir)).replace("\\", "/")
-                if "${" in raw_m:
-                    continue
-                mp = Path(raw_m)
-                if not mp.is_absolute():
-                    mp = proj_dir / mp
-                if mp.suffix.lower() not in (".step", ".stp") or not mp.is_file():
+                mp = _model_path(str(mnode[1]), proj_dir)
+                if mp is None:
                     continue
                 rnode = child(mnode, "rotate")
                 onode = child(mnode, "offset")
@@ -895,6 +1036,7 @@ def parse_pcb(
             "r": ref,
             "v": val,
             "l": lib,
+            "t": tpl_key,
             "s": side,
             "x": rd(fx),
             "y": rd(fy),
@@ -926,7 +1068,8 @@ def parse_pcb(
         "rev": rev,
         "date": date,
         "bbox": bbox,
-        "outline": outline_poly,
+        "outline": pieces[0][0] if pieces else [],
+        "pieces": pieces,
         "layers": copper_layers,
         "stackup": {
             "thickness_mm": thickness_mm,
