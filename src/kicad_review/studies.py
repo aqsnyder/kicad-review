@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import base64
-import io
 import json
-import mimetypes
 import shutil
 import subprocess
 import tempfile
@@ -13,30 +10,15 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from .images import encode_image_data_uri
 from .project import KiCadProject, schematic_hierarchy_sha256, sha256_file
 
 
-def encode_image_data_uri(path: Path, max_dim: int = 1280, quality: int = 82) -> str:
-    """Encode an image as a self-contained data URI (WebP via Pillow if available, else raw)."""
-    if not path.is_file():
-        return ""
-    try:
-        from PIL import Image  # type: ignore
-
-        with Image.open(path) as im:
-            w, h = im.size
-            if max(w, h) > max_dim:
-                scale = max_dim / max(w, h)
-                im = im.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.LANCZOS)
-            buf = io.BytesIO()
-            im.save(buf, format="WEBP", quality=quality, method=5)
-            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-            return f"data:image/webp;base64,{b64}"
-    except Exception:
-        mime, _ = mimetypes.guess_type(path.name)
-        mime = mime or "image/png"
-        b64 = base64.b64encode(path.read_bytes()).decode("ascii")
-        return f"data:{mime};base64,{b64}"
+def _limit(sign: str, value: Any, unit: str, note: str = "") -> str:
+    """Limit as text; a case measured for information only has none."""
+    if value is None:
+        return "no limit set"
+    return f"{sign} {value} {unit}" + (f" ({note})" if note else "")
 
 
 def _short_net(name: str) -> str:
@@ -207,7 +189,7 @@ def collect_physics_studies(project: KiCadProject, embed_images: bool = True) ->
                     {
                         "label": h.get("name", "Thermal case"),
                         "metric": f"{h.get('hottest_C', '?')} °C (rise +{h.get('rise_K', '?')} K, {h.get('heat_W', '?')} W)",
-                        "limit": f"≤ {h.get('max_C', '?')} °C",
+                        "limit": _limit("≤", h.get("max_C"), "°C"),
                         "status": h.get("status", "ok"),
                         "x": hot.get("x"),
                         "y": hot.get("y"),
@@ -240,7 +222,7 @@ def collect_physics_studies(project: KiCadProject, embed_images: bool = True) ->
                         "sources": r.get("sources", []),
                         "loads": r.get("loads", []),
                         "metric": f"{r.get('drop_mV', 0):.2f} mV drop @ {r.get('current_A', 0)} A ({r.get('R_mOhm', 0):.2f} mΩ)",
-                        "limit": f"≤ {r.get('max_drop_mV', '?')} mV",
+                        "limit": _limit("≤", r.get("max_drop_mV"), "mV"),
                         "status": r.get("status", "ok"),
                         "x": peak.get("x"),
                         "y": peak.get("y"),
@@ -257,7 +239,7 @@ def collect_physics_studies(project: KiCadProject, embed_images: bool = True) ->
                         "label": f"{net} ({item.get('volts', '?')} V)",
                         "net": net,
                         "metric": f"{c.get('mm', '?')} mm ({' ↔ '.join(c.get('between', []))})",
-                        "limit": f"≥ {c.get('need_mm', '?')} mm ({c.get('rule', '')})",
+                        "limit": _limit("≥", c.get("need_mm"), "mm", c.get("rule", "")),
                         "status": item.get("status", "ok"),
                         "x": c.get("x"),
                         "y": c.get("y"),
@@ -278,7 +260,7 @@ def collect_physics_studies(project: KiCadProject, embed_images: bool = True) ->
                         "nets": nets,
                         "refs": refs,
                         "metric": f"{lp.get('L_nH', '?')} nH • area {lp.get('area_mm2', '?')} mm²",
-                        "limit": f"≤ {lp.get('max_nH', '?')} nH",
+                        "limit": _limit("≤", lp.get("max_nH"), "nH"),
                         "status": lp.get("status", "ok"),
                     }
                 )

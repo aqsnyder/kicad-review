@@ -3,10 +3,24 @@
 from __future__ import annotations
 
 import math
+import re
 from collections import defaultdict
 from typing import Any
 
 from .sexpr import rd
+
+
+# Words that make a net a signal even where a rail is named beside them: PWR_EN, VBAT_SENSE, FB_3V3, LED_TEMP
+_CONTROL_WORDS = frozenset(
+    "EN ENABLE DIS SHDN FB SENSE SNS ISNS VSNS KELVIN PG PGOOD GOOD OK FAULT FLT ALERT IRQ INT SS COMP REF VREF ILIM "
+    "CFG CONFIG MODE SEL SYNC TEMP NTC THERM LEVEL STROBE PWM CTRL CTL GATE RST RESET CLK SCL SDA SCK MISO MOSI "
+    "TX RX TXD RXD UART SPI I2C JTAG SWD".split()
+)
+_RAIL_WORD_RE = re.compile(
+    r"\+.*|\d+V\d*[A-Z]?|V\d+(V\d+)?|VM?|[A-Z]{0,2}V(CC|DD|EE)\w*|V(IN|BUS|BAT|SYS|OUT|REG|MOT|LED)\w*|PWR|BATT?\d*"
+)
+_GROUND_WORD_RE = re.compile(r"[A-Z]?VSS[A-Z]*\d*")
+_LOAD_WORD_RE = re.compile(r"(LED|MOTOR|MOT|COIL|SW|LX|PHASE|OUT|DRAIN)[A-Z]?\d*")
 
 
 def _classify_net(net: str) -> str:
@@ -15,9 +29,15 @@ def _classify_net(net: str) -> str:
         return "nc"
     if n in ("GND", "AGND", "DGND", "PGND", "VSS", "0") or "GND" in n:
         return "ground"
-    if any(k in n for k in ("+", "VIN", "VCC", "VDD", "VBUS", "VBAT", "3V3", "5V", "V5", "12V", "24V", "PWR")):
+    # Whole words, so that SWCLK is no switch node and UART_SOUT no output of a supply
+    words = [w.rstrip("+") for w in re.split(r"[^A-Z0-9+]+", n) if w.strip("+")]
+    if any(_GROUND_WORD_RE.fullmatch(w) for w in words):
+        return "ground"
+    if any(w in _CONTROL_WORDS for w in words):
+        return "signal"
+    if any(_RAIL_WORD_RE.fullmatch(w) for w in words):
         return "power"
-    if any(k in n for k in ("LED", "MOTOR", "COIL", "SW", "PHASE", "OUT", "DRAIN")):
+    if any(_LOAD_WORD_RE.fullmatch(w) for w in words):
         return "power_path"
     return "signal"
 
@@ -38,41 +58,34 @@ def _order_segments(
             out.append(row)
         return out
 
-    # Build endpoint adjacency within 0.35 mm tolerance
-    def _dist(p: tuple[float, float], q: tuple[float, float]) -> float:
-        return math.hypot(p[0] - q[0], p[1] - q[1])
-
     remaining = list(range(len(segs)))
     ordered: list[list[int | float]] = []
-    frontier = [start_pt]
+    # Each segment's distance to the nearest point reached so far, and whether its far end is the one that is near
+    near: list[tuple[float, bool]] = [(math.inf, False)] * len(segs)
 
-    while remaining:
-        # Find segment closest to any point in frontier
-        best_idx = -1
-        best_d = 1e9
-        best_flip = False
+    def _reach(px: float, py: float) -> None:
         for i in remaining:
-            s = segs[i]
-            x1, y1, x2, y2 = s[0], s[1], s[2], s[3]
-            for fp in frontier:
-                d1 = _dist(fp, (x1, y1))
-                d2 = _dist(fp, (x2, y2))
-                if d1 < best_d:
-                    best_d, best_idx, best_flip = d1, i, False
-                if d2 < best_d:
-                    best_d, best_idx, best_flip = d2, i, True
-        if best_idx == -1:
-            break
-        remaining.remove(best_idx)
-        s = segs[best_idx]
+            x1, y1, x2, y2 = segs[i][:4]
+            d1 = math.hypot(px - x1, py - y1)
+            d2 = math.hypot(px - x2, py - y2)
+            if d1 < near[i][0]:
+                near[i] = (d1, False)
+            if d2 < near[i][0]:
+                near[i] = (d2, True)
+
+    _reach(*start_pt)
+    while remaining:
+        nearest = min(remaining, key=lambda i: near[i][0])
+        remaining.remove(nearest)
+        s = segs[nearest]
         x1, y1, x2, y2 = s[0], s[1], s[2], s[3]
-        if best_flip:
+        if near[nearest][1]:
             x1, y1, x2, y2 = x2, y2, x1, y1
         row = [rd(x1), rd(y1), rd(x2), rd(y2)]
         if len(s) > 4:
             row.append(int(s[4]))
         ordered.append(row)
-        frontier.append((x2, y2))
+        _reach(x2, y2)
 
     return ordered
 

@@ -74,6 +74,75 @@ def xform_sch(
     return sx + rx, sy - ry
 
 
+def is_hidden(node: list[Any]) -> bool:
+    """`hide`, `(hide yes)` or `(hide)`, in the item itself or in its effects: the way depends on KiCad's version."""
+    for place in (node, child(node, "effects") or []):
+        hide = child(place, "hide")
+        if "hide" in place[1:] or (hide is not None and (len(hide) == 1 or hide[1] == "yes")):
+            return True
+    return False
+
+
+_JUSTIFY = {"left": (0, -1), "right": (0, 1), "top": (1, -1), "bottom": (1, 1)}
+
+
+def text_style(node: list[Any]) -> list[Any]:
+    """How a text is set: [size in mm, across, along, bold, "#rrggbb" or "", font face or ""].
+
+    "across" and "along" say where in the text its point lies: -1 left or top, 0 in the middle, 1 right or bottom.
+    """
+    eff = child(node, "effects") or []
+    font = child(eff, "font") or []
+    size = child(font, "size")
+    lies = [0, 0]
+    for word in (child(eff, "justify") or [])[1:]:
+        if word in _JUSTIFY:
+            axis, way = _JUSTIFY[word]
+            lies[axis] = way
+    bold = child(font, "bold")
+    face = child(font, "face")
+    return [
+        rd(size[1]) if size and len(size) > 1 else 1.27,
+        *lies,
+        1 if "bold" in font[1:] or (bold is not None and (len(bold) == 1 or bold[1] == "yes")) else 0,
+        color_of(font),
+        face[1] if face and len(face) > 1 else "",
+    ]
+
+
+def color_of(node: list[Any]) -> str:
+    """The `(color r g b a)` in a node as "#rrggbb", or "#rrggbbaa" where one can see through it.
+
+    "" stands for KiCad's own color: the node has none, or a clear one.
+    """
+    col = child(node, "color")
+    if col is None or len(col) < 5 or float(col[4]) <= 0:
+        return ""
+    parts = [float(v) for v in col[1:4]] + ([float(col[4]) * 255] if float(col[4]) < 1 else [])
+    return "#" + "".join(f"{max(0, min(255, round(v))):02x}" for v in parts)
+
+
+def line_style(node: list[Any]) -> list[Any]:
+    """How a shape's line is drawn: [width in mm, "#rrggbb" or "", type]. Width 0 is KiCad's own, -1 no line at all."""
+    edge = child(node, "stroke") or []
+    width, kind = child(edge, "width"), child(edge, "type")
+    wide = float(width[1]) if width and len(width) > 1 else 0.0
+    return [-1 if wide < 0 else rd(wide, 3), color_of(edge), kind[1] if kind and len(kind) > 1 else "default"]
+
+
+def fill_color(node: list[Any]) -> str:
+    """The color that a shape or a table's cell is filled with, "" for none."""
+    fill = child(node, "fill") or []
+    kind = child(fill, "type")
+    if kind is None or len(kind) < 2:
+        return ""
+    if kind[1] == "outline":
+        return line_style(node)[1] or "#0000c2"
+    if kind[1] == "background":
+        return "#ffffc2"
+    return color_of(fill) if kind[1] == "color" else ""
+
+
 def dp_simplify(pts: list[tuple[float, float]], eps: float = 0.12) -> list[tuple[float, float]]:
     """Iterative Douglas-Peucker polyline simplification."""
     n = len(pts)

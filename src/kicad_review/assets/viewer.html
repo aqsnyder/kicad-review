@@ -903,6 +903,83 @@ const schSymNodes = new Map();
 let schWireNodes = [];
 let schLabelNodes = [];
 
+// KiCad writes an overbar as ~{NAME}, lower and raised letters as _{0} and ^{0}, and a slash as {slash}
+function plainName(s) {
+  return s.replace(/~\{([^}]*)\}/g, "/$1").replace(/[_^]\{([^}]*)\}/g, "$1").replace(/\{slash\}/g, "/");
+}
+
+// Text that starts at (x, y) and runs in the direction (ux, uy), never upside down
+function schText(parent, txt, x, y, ux, uy, attrs) {
+  const upright = Math.abs(uy) > Math.abs(ux);
+  const back = upright ? uy > 0 : ux < 0;
+  const t = el("text", {
+    x, y, "text-anchor": back ? "end" : "start", "dominant-baseline": "central",
+    ...(upright ? { transform: `rotate(-90 ${x} ${y})` } : {}), ...attrs
+  }, parent);
+  t.textContent = txt;
+  return t;
+}
+
+// KiCad states the height of a capital, a browser's font size is 1.4 times that. A line takes 1.17 heights, the next begins 1.68 below
+const TEXT_SCALE = 1.4, TEXT_LINE = 1.17, TEXT_PITCH = 1.68;
+// Its plain font runs narrower than a browser's monospaced one of the same height
+const PRINT_WIDTH = 0.82;
+function textFont(face) {
+  if (!face) return getComputedStyle(document.body).fontFamily;
+  return `'${face.replace(/['"\\;]/g, "")}', ${/times|georgia|garamond|serif|roman/i.test(face) && !/sans/i.test(face) ? "serif" : "sans-serif"}`;
+}
+
+const noteCtx = document.createElement("canvas").getContext("2d");
+function noteWidth(txt, [size, , , bold, , face]) {
+  noteCtx.font = `${bold ? 700 : 400} 100px ${textFont(face)}`;
+  return noteCtx.measureText(txt).width / 100 * size * TEXT_SCALE;
+}
+function noteHeight(lines, size) { return size * (TEXT_LINE + (lines.length - 1) * TEXT_PITCH); }
+
+// Lines of text as KiCad sets them. (x, y) lies at their left, middle or right and at their top, middle or bottom
+function schNote(parent, lines, x, y, ang, style, attrs) {
+  const [size, across, along, bold, color, face] = style;
+  const first = y + size - noteHeight(lines, size) * (along + 1) / 2;
+  const g = el("g", {
+    fill: color || "#1e3a8a", "font-size": size * TEXT_SCALE, "font-weight": bold ? "700" : "400",
+    "font-family": textFont(face), "text-anchor": across < 0 ? "start" : across > 0 ? "end" : "middle",
+    ...(ang ? { transform: `rotate(${-ang} ${x} ${y})` } : {}), ...attrs
+  }, parent);
+  lines.forEach((ln, i) => { el("text", { x, y: first + i * size * TEXT_PITCH }, g).textContent = ln; });
+  return g;
+}
+
+// KiCad's dashes in widths of their line, without the round ends
+const DASHES = { dash: [11, 4], dot: [0.2, 4], dash_dot: [11, 4, 0.2, 4], dash_dot_dot: [11, 4, 0.2, 4, 0.2, 4] };
+
+// A line, curve, circle or arc drawn on a sheet
+function schShape(parent, [[form, ...v], [width, color, kind], fill]) {
+  const w = width || 0.35, at = i => `${v[0][i]},${v[0][i+1]}`;
+  el("path", {
+    d: form === "C" ? `M${v[0]-v[2]},${v[1]} a${v[2]},${v[2]} 0 1,0 ${2*v[2]},0 a${v[2]},${v[2]} 0 1,0 ${-2*v[2]},0 Z`
+      : form === "A" ? arcPath(...v)
+      : form === "B" ? `M${at(0)} C${at(2)} ${at(4)} ${at(6)}`
+      : `M${flatToPoints(v[0])}`,
+    fill: fill || "none", stroke: width < 0 ? "none" : color || "#334155", "stroke-width": w,
+    "stroke-linecap": "round", "stroke-linejoin": "round",
+    "stroke-dasharray": DASHES[kind] && DASHES[kind].map(n => (n * w).toFixed(2)).join(" ")
+  }, parent);
+}
+
+// Break lines where they grow wider than w
+function wrapText(txt, w, style) {
+  const out = [];
+  txt.split("\n").forEach(para => {
+    let cur = "";
+    para.split(/\s+/).forEach(word => {
+      if (!cur || noteWidth(cur + " " + word, style) <= w) cur = cur ? cur + " " + word : word;
+      else { out.push(cur); cur = word; }
+    });
+    out.push(cur);
+  });
+  return out;
+}
+
 function symPt(sx, sy, ang, mir, px, py) {
   const rad = ang * Math.PI / 180;
   const c = Math.cos(rad), s = Math.sin(rad);
@@ -949,7 +1026,19 @@ function renderSchematic() {
   sheet.wires.forEach(w => { bump(w[0], w[1]); bump(w[2], w[3]); });
   sheet.syms.forEach(s => { bump(s.x - 8, s.y - 8); bump(s.x + 8, s.y + 8); });
   sheet.tboxes.forEach(tb => { bump(tb[1], tb[2]); bump(tb[1]+tb[3], tb[2]+tb[4]); });
-  sheet.texts.forEach(tx => { bump(tx[1], tx[2]); bump(tx[1]+20, tx[2]+4); });
+  sheet.sboxes.forEach(sb => { bump(sb.x, sb.y); bump(sb.x+sb.w, sb.y+sb.h); });
+  sheet.pics.forEach(([x, y, w, h]) => { bump(x, y); bump(x + w, y + h); });
+  sheet.shapes.forEach(([[form, ...v]]) => {
+    const p = form === "C" ? [v[0]-v[2], v[1]-v[2], v[0]+v[2], v[1]+v[2]] : form === "A" ? v : v[0];
+    for (let i = 0; i < p.length; i += 2) bump(p[i], p[i+1]);
+  });
+  sheet.texts.forEach(([txt, x, y, ang, st]) => {
+    const lines = String(txt).split("\n");
+    const w = Math.max(...lines.map(ln => noteWidth(ln, st))), h = noteHeight(lines, st[0]);
+    const x0 = -w * (st[1] + 1) / 2, y0 = -h * (st[2] + 1) / 2;
+    if (ang) { bump(x + y0, y - x0); bump(x + y0 + h, y - x0 - w); }
+    else { bump(x + x0, y + y0); bump(x + x0 + w, y + y0 + h); }
+  });
   if (minX > 1e8) { minX = 0; minY = 0; maxX = 297; maxY = 210; }
   schBounds = { x: minX - 10, y: minY - 12, w: Math.max(80, (maxX - minX) + 20), h: Math.max(60, (maxY - minY) + 22) };
 
@@ -961,18 +1050,19 @@ function renderSchematic() {
   for (let gy = Math.floor(schBounds.y/10)*10; gy <= schBounds.y + schBounds.h; gy += 10)
     el("line", { x1: schBounds.x, y1: gy, x2: schBounds.x + schBounds.w, y2: gy }, gGrid);
 
-  // Frames, polylines, sub-sheet links
+  // Frames, pictures, drawn shapes, sub-sheet links
   const gDeco = el("g", {}, root);
-  sheet.rects.forEach(r => {
-    el("rect", {
-      x: Math.min(r[0], r[2]), y: Math.min(r[1], r[3]),
-      width: Math.abs(r[2]-r[0]), height: Math.abs(r[3]-r[1]),
-      fill: "rgba(255,255,255,0.55)", stroke: "#2850a7", "stroke-width": 0.45, rx: 0.6
-    }, gDeco);
+  const plate = (x, y, width, height, look) => el("rect", { x, y, width, height, rx: 0.6, ...look }, gDeco);
+  sheet.rects.forEach(([x1, y1, x2, y2, , fill]) => plate(x1, y1, x2 - x1, y2 - y1, { fill: fill || "rgba(255,255,255,0.55)" }));
+  sheet.tboxes.forEach(([, x, y, w, h, , [edge], , fill]) => {
+    if (fill || edge >= 0) plate(x, y, w, h, { fill: fill || "#fffbeb", ...(edge < 0 ? { rx: 0 } : {}) });
   });
-  sheet.polys.forEach(pl => {
-    el("polyline", { points: flatToPoints(pl), fill: "none", stroke: "#334155", "stroke-width": 0.35 }, gDeco);
-  });
+  sheet.pics.forEach(([x, y, width, height, href]) => el("image", { x, y, width, height, href, preserveAspectRatio: "none" }, gDeco));
+  // Grey is how a plain frame is drawn in KiCad, a color of its own means something
+  sheet.rects.forEach(([x1, y1, x2, y2, color]) => plate(x1, y1, x2 - x1, y2 - y1, {
+    fill: "none", stroke: !color || /^#(..)\1\1$/.test(color) ? "#2850a7" : color, "stroke-width": 0.45
+  }));
+  sheet.shapes.forEach(sh => schShape(gDeco, sh));
   sheet.sboxes.forEach(sb => {
     const g = el("g", { style: "cursor:pointer" }, gDeco);
     el("rect", { x: sb.x, y: sb.y, width: sb.w, height: sb.h, fill: "#fef3c7", stroke: "#b45309", "stroke-width": 0.5, rx: 0.8 }, g);
@@ -991,49 +1081,17 @@ function renderSchematic() {
   });
 
   // Texts & wrapped Text Boxes
-  sheet.texts.forEach(t => {
-    const lines = String(t[0]).split("\n");
-    lines.forEach((ln, i) => {
-      const te = el("text", { x: t[1], y: t[2] - 0.5 + i * 3.1, fill: "#1e3a8a", "font-size": 2.5, "font-weight": "700" }, gDeco);
-      te.textContent = ln;
-    });
-  });
+  sheet.texts.forEach(t => schNote(gDeco, String(t[0]).split("\n"), t[1], t[2], t[3], t[4]));
   sheet.tboxes.forEach(tb => {
-    const [txt, x, y, w, h] = tb;
-    const isTitle = txt.startsWith("[") && txt.length < 48 && h < 18;
-    const isBlue = txt.includes("LAYOUT NOTE");
-    if (isTitle) {
-      const te = el("text", {
-        x: x + w/2, y: y + h*0.68, fill: "#991b1b", "font-size": 5.0, "font-weight": "800",
-        "text-anchor": "middle", "font-family": "Georgia, serif"
-      }, gDeco);
-      te.textContent = txt;
-      return;
-    }
-    el("rect", {
-      x, y, width: w, height: h, rx: 0.5,
-      fill: isBlue ? "#eff6ff" : "#fffbeb",
-      stroke: isBlue ? "#2563eb" : "#475569",
-      "stroke-width": isBlue ? 0.5 : 0.35
-    }, gDeco);
-    const fsz = isBlue ? 1.95 : 1.5;
-    const maxChars = Math.max(18, Math.floor((w - 3.0) / (fsz * 0.61)));
-    const wrapped = [];
-    txt.split("\n").forEach(para => {
-      if (!para.trim()) { wrapped.push(""); return; }
-      let cur = "";
-      para.split(/\s+/).forEach(word => {
-        if (!cur) cur = word;
-        else if (cur.length + 1 + word.length <= maxChars) cur += " " + word;
-        else { wrapped.push(cur); cur = word; }
-      });
-      if (cur) wrapped.push(cur);
-    });
-    const lineH = Math.min(fsz * 1.32, Math.max(1.2, (h - 2.2) / Math.max(1, wrapped.length)));
-    wrapped.forEach((ln, idx) => {
-      const te = el("text", { x: x + 1.4, y: y + 2.2 + idx * lineH, fill: "#1e293b", "font-size": fsz, "font-family": "var(--mono)" }, gDeco);
-      te.textContent = ln;
-    });
+    const [txt, x, y, w, h, style, [edge, edgeColor], [ml, mt, mr, mb]] = tb;
+    if (edge >= 0) plate(x, y, w, h, { fill: "none", stroke: edgeColor || "#475569", "stroke-width": edge || 0.35 });
+    const [, across, along] = style;
+    schNote(
+      gDeco, wrapText(txt, w - ml - mr, style),
+      across < 0 ? x + ml : across > 0 ? x + w - mr : x + w/2,
+      along < 0 ? y + mt : along > 0 ? y + h - mb : y + h/2,
+      0, style, style[4] ? {} : { fill: "#1e293b" }
+    );
   });
 
   // Buses & Wires
@@ -1119,30 +1177,45 @@ function renderSchematic() {
         const [x2, y2] = symPt(sy.x, sy.y, sy.a, sy.m, pr[5], pr[6]);
         sb(x1, y1); sb(xm, ym); sb(x2, y2);
         el("path", { d: arcPath(x1,y1,xm,ym,x2,y2), fill: "none", stroke: "#8b1d1d", "stroke-width": 0.36 }, grp);
+      } else if (k === "T") {
+        const rad = pr[4] * Math.PI / 180, [size, across, along] = pr[5];
+        const [x, y] = symPt(sy.x, sy.y, sy.a, sy.m, pr[2], pr[3]);
+        const [xe, ye] = symPt(sy.x, sy.y, sy.a, sy.m, pr[2] + Math.cos(rad), pr[3] + Math.sin(rad));
+        const upright = Math.abs(ye - y) > Math.abs(xe - x), back = upright ? ye > y : xe < x;
+        schNote(grp, [plainName(pr[1])], x, y, upright ? 90 : 0, [size, back ? -across : across, along, pr[5][3], pr[5][4] || "#8b1d1d", pr[5][5]]);
       }
     });
 
     lib.p.forEach(p => {
-      const [px, py, pang, plen, pnm, pnu] = p;
+      const [px, py, pang, plen, pnm, pnu, hidden] = p;
+      if (hidden) return;
       const rad = pang * Math.PI / 180;
       const [x1, y1] = symPt(sy.x, sy.y, sy.a, sy.m, px, py);
       const [x2, y2] = symPt(sy.x, sy.y, sy.a, sy.m, px + Math.cos(rad)*plen, py + Math.sin(rad)*plen);
       sb(x1, y1); sb(x2, y2);
       if (plen > 0.05) el("line", { x1, y1, x2, y2, stroke: isPwr ? "#0f766e" : "#8b1d1d", "stroke-width": 0.3 }, grp);
       if (!isPwr && pnu && pnu !== "~") {
-        const te = el("text", { x: (x1+x2)/2, y: (y1+y2)/2 - 0.5, fill: "#64748b", "font-size": 1.35, "text-anchor": "middle", "font-family": "var(--mono)" }, grp);
+        const mx = (x1+x2)/2, my = (y1+y2)/2, upright = Math.abs(y2-y1) > Math.abs(x2-x1);
+        const te = el("text", {
+          x: mx, y: my - 0.5, fill: "#64748b", "font-size": 1.35, "text-anchor": "middle", "font-family": "var(--mono)",
+          ...(upright ? { transform: `rotate(-90 ${mx} ${my})` } : {})
+        }, grp);
         te.textContent = pnu;
+      }
+      if (!isPwr && pnm && pnm !== "~") {
+        // The name stands behind the inner end of the pin and reads along it
+        const dl = Math.hypot(x2 - x1, y2 - y1) || 1;
+        const ux = (x2 - x1) / dl, uy = (y2 - y1) / dl, off = lib.o || 0.51;
+        schText(grp, plainName(pnm), x2 + ux * off, y2 + uy * off, ux, uy, { fill: "#0e7490", "font-size": 1.35, "font-family": "var(--mono)" });
       }
     });
 
-    if (sy.rp) {
-      const te = el("text", { x: sy.rp[0], y: sy.rp[1]+0.5, fill: "#0f766e", "font-size": 2.0, "font-weight": "700", "text-anchor": "middle", "font-family": "var(--mono)" }, grp);
-      te.textContent = sy.r; sb(sy.rp[0], sy.rp[1]);
-    }
-    if (sy.vp) {
-      const te = el("text", { x: sy.vp[0], y: sy.vp[1]+0.5, fill: isPwr ? "#0f766e" : "#1e3a8a", "font-size": 1.75, "font-weight": isPwr ? "700" : "500", "text-anchor": "middle", "font-family": "var(--mono)" }, grp);
-      te.textContent = sy.v; sb(sy.vp[0], sy.vp[1]);
-    }
+    const field = ([x, y, ang, style], txt, fill, weight) => {
+      schNote(grp, [plainName(txt)], x, y, ang, style, { fill, "font-weight": weight, "font-family": "var(--mono)" });
+      sb(x, y);
+    };
+    if (sy.rp) field(sy.rp, sy.r + (sy.u || ""), "#0f766e", "700");
+    if (sy.vp) field(sy.vp, sy.v, isPwr ? "#0f766e" : "#1e3a8a", isPwr ? "700" : "500");
     if (sy.dnp && minSx < 1e8) {
       el("line", { x1: minSx, y1: minSy, x2: maxSx, y2: maxSy, stroke: "#dc2626", "stroke-width": 0.45, opacity: 0.7 }, grp);
       el("line", { x1: minSx, y1: maxSy, x2: maxSx, y2: minSy, stroke: "#dc2626", "stroke-width": 0.45, opacity: 0.7 }, grp);
@@ -1158,7 +1231,7 @@ function renderSchematic() {
         ev.stopPropagation();
         selectComponent(sy.r, "sch");
       });
-      grp.addEventListener("mouseenter", () => showSchHud(`${sy.r} • ${sy.v}`));
+      grp.addEventListener("mouseenter", () => showSchHud(`${sy.r}${sy.u || ""} • ${sy.v}`));
       grp.addEventListener("mouseleave", () => schHud.classList.add("hidden"));
     } else if (isPwr && sy.v !== "PWR_FLAG") {
       grp.style.cursor = "pointer";
@@ -1174,11 +1247,14 @@ function renderSchematic() {
   // Net Labels
   const gLbl = el("g", {}, root);
   sheet.labels.forEach(lb => {
-    const [name, x, y] = lb;
+    const [name, x, y, ang] = lb;
     const g = el("g", { style: "cursor:pointer" }, gLbl);
-    const pill = el("rect", { x: x-0.5, y: y-2.2, width: Math.max(4, name.length*1.25+1.2), height: 2.5, rx: 0.4, fill: "rgba(253,252,247,0.9)", stroke: "transparent", "stroke-width": 0.35 }, g);
-    const te = el("text", { x: x+0.1, y: y-0.4, fill: "#111827", "font-size": 1.9, "font-weight": "700", "font-family": "var(--mono)" }, g);
-    te.textContent = name;
+    // Angle 0 runs to the right of its point, 180 to the left, 90 up and 270 down
+    const back = ang === 180 || ang === 270, w = Math.max(4, name.length*1.25+1.2);
+    const turn = ang === 90 || ang === 270 ? { transform: `rotate(-90 ${x} ${y})` } : {};
+    const pill = el("rect", { x: back ? x+0.5-w : x-0.5, y: y-2.2, width: w, height: 2.5, rx: 0.4, fill: "rgba(253,252,247,0.9)", stroke: "transparent", "stroke-width": 0.35, ...turn }, g);
+    const te = el("text", { x: back ? x-0.1 : x+0.1, y: y-0.4, "text-anchor": back ? "end" : "start", fill: "#111827", "font-size": 1.9, "font-weight": "700", "font-family": "var(--mono)", ...turn }, g);
+    te.textContent = plainName(name);
     schLabelNodes.push({ pill, text: te, net: name, x, y });
     g.addEventListener("click", ev => {
       if (schSvg.dataset.justDragged === "1") return;
@@ -1201,6 +1277,29 @@ const pcbModeBadge = document.getElementById("pcbModeBadge");
 let pcbCenterX = 150;
 let pcbFullView = { x: 0, y: 0, w: 100, h: 80 };
 let pcbNetEls = [];
+
+// Silkscreen text in the size that it is printed in; placePcbText then sets it for the view
+function pcbText(parent, txt, [x, y, ang], [size, across, along, bold], back, fill) {
+  const g = el("g", {
+    class: "pcb-txt", fill, "font-size": size * TEXT_SCALE, "font-weight": bold ? "700" : "500", "font-family": "var(--mono)"
+  }, parent);
+  String(txt).split("\n").forEach(ln => { el("text", {}, g).textContent = ln; });
+  g.place = { x, y, ang, size, across, along, back };
+  return g;
+}
+
+// A text can be read in every view and fills the space that it takes on the board: one that would show mirrored,
+// or upside down, starts at its other end instead
+function placePcbText(g, mirrored) {
+  let { x, y, ang, size, across, along, back } = g.place;
+  if (back !== mirrored) across = -across;
+  ang = (((mirrored ? -ang : ang) % 360) + 360) % 360;
+  if (ang > 90 && ang <= 270) { ang += 180; across = -across; along = -along; }
+  const lines = [...g.children], top = size - noteHeight(lines, size) * (along + 1) / 2;
+  lines.forEach((t, i) => t.setAttribute("y", top + i * size * TEXT_PITCH));
+  g.setAttribute("text-anchor", across < 0 ? "start" : across > 0 ? "end" : "middle");
+  g.setAttribute("transform", `translate(${x},${y})${mirrored ? " scale(-1,1)" : ""} rotate(${-ang}) scale(${PRINT_WIDTH},1)`);
+}
 
 function initPcbLayerControls() {
   const wrap = document.getElementById("pcbLayerControls");
@@ -1260,10 +1359,11 @@ function buildPcb() {
 
   const root = el("g", { id: "pcbRoot" }, pcbSvg);
 
-  // Board substrate silhouette from ordered outline polygon
-  if (PCB.outline && PCB.outline.length >= 3) {
-    el("polygon", {
-      points: PCB.outline.map(p => `${p[0]},${p[1]}`).join(" "),
+  // Board substrate silhouette: every piece with its cut-outs
+  if (boardPieces().length) {
+    const ringD = r => "M" + r.map(p => `${p[0]},${p[1]}`).join(" L") + " Z";
+    el("path", {
+      d: boardPieces().map(rings => rings.map(ringD).join(" ")).join(" "), "fill-rule": "evenodd",
       fill: PCB.stackup ? PCB.stackup.mask_hex : "#1a1d21",
       filter: "url(#pcbDropShadow)"
     }, root);
@@ -1383,6 +1483,16 @@ function buildPcb() {
   const botSilkCol = isYellowSilk ? "#eab308" : "#cbd5e1";
   const botTxtCol = isYellowSilk ? "#fde047" : "#93c5fd";
 
+  // Round hole, or a slot [width, height] turned with its pad
+  const drillShape = (p, attrs, parent) => {
+    const [px, py, pang, dr, slot] = [p[3], p[4], p[7], p[8], p[13]];
+    if (!slot) return el("circle", { cx: px, cy: py, r: dr/2, ...attrs }, parent);
+    return el("rect", {
+      x: -slot[0]/2, y: -slot[1]/2, width: slot[0], height: slot[1], rx: dr/2,
+      transform: `translate(${px},${py}) rotate(${-pang})`, ...attrs
+    }, parent);
+  };
+
   PCB.fps.forEach(fp => {
     const isTop = fp.s === 0;
     const lid = isTop ? frontId : backId;
@@ -1393,7 +1503,7 @@ function buildPcb() {
     fp.p.forEach(p => {
       const [pnum, tc, sc, px, py, pw, ph, pang, dr, net] = p;
       if (tc === 2) {
-        const hole = el("circle", { cx: px, cy: py, r: dr/2, fill: "#090b0f", stroke: "#94a3b8", "stroke-width": 0.12, style: "cursor:pointer" }, gDrills);
+        const hole = drillShape(p, { fill: "#090b0f", stroke: "#94a3b8", "stroke-width": 0.12, style: "cursor:pointer" }, gDrills);
         hole.addEventListener("click", ev => {
           if (pcbSvg.dataset.justDragged === "1") return;
           if (state.pinMode) return;
@@ -1416,7 +1526,7 @@ function buildPcb() {
         else if (sc === 4) rx = Math.min(pw, ph) * (typeof p[12] === "number" ? p[12] : 0.25);
         pNode = el("rect", { x: -pw/2, y: -ph/2, width: pw, height: ph, rx, ry: rx, transform: `translate(${px},${py}) rotate(${-pang})`, fill: col, stroke: "#ffffff44", "stroke-width": 0.05, opacity: 0.92 }, target);
       }
-      if (tc === 1 && dr > 0) el("circle", { cx: px, cy: py, r: dr/2, fill: "#090b0f" }, gDrills);
+      if (tc === 1 && dr > 0) drillShape(p, { fill: "#090b0f" }, gDrills);
       if (net) pcbNetEls.push({ node: pNode, net, kind: "pad", col });
       pNode.style.cursor = "pointer";
       pNode.addEventListener("click", ev => {
@@ -1429,7 +1539,7 @@ function buildPcb() {
     });
 
     // Silkscreen template
-    const tpl = PCB.tpls[fp.l] || [];
+    const tpl = PCB.tpls[fp.t] || [];
     const gS = el("g", { transform: `translate(${fp.x},${fp.y}) rotate(${-fp.a})` }, silkParent);
     tpl.forEach(g => {
       const isSilk = g[1] === 0;
@@ -1449,13 +1559,8 @@ function buildPcb() {
       }, silkParent));
     }
     if (fp.ri && !fp.ri[3]) {
-      const [rx, ry, rang] = fp.ri;
-      const t = el("text", {
-        x: rx, y: ry + 0.35, fill: isTop ? topSilkCol : botTxtCol,
-        "font-size": 1.05, "font-weight": "600", "text-anchor": "middle", "font-family": "var(--mono)",
-        "data-bx": rx, "data-by": ry + 0.35, "data-ang": rang, class: "pcb-txt", style: "cursor:pointer"
-      }, silkParent);
-      t.textContent = fp.r;
+      const t = pcbText(silkParent, fp.r, fp.ri, fp.ri.slice(4), !isTop, isTop ? topSilkCol : botTxtCol);
+      t.style.cursor = "pointer";
       t.addEventListener("click", ev => {
         if (pcbSvg.dataset.justDragged === "1") return;
         if (state.pinMode) return;
@@ -1478,14 +1583,8 @@ function buildPcb() {
 
   // Board texts
   PCB.texts.forEach(gt => {
-    const [side, txt, x, y, ang, sz] = gt;
-    const t = el("text", {
-      x, y: y + sz*0.32, fill: side === 0 ? topSilkCol : botTxtCol,
-      "font-size": Math.max(0.85, Math.min(2.1, sz * 0.92)), "font-weight": sz > 1.3 ? "700" : "500",
-      "text-anchor": "middle", "font-family": "var(--mono)",
-      "data-bx": x, "data-by": y + sz*0.32, "data-ang": ang, class: "pcb-txt"
-    }, side === 0 ? gFSilk : gBSilk);
-    t.textContent = txt;
+    const [side, txt] = gt;
+    pcbText(side === 0 ? gFSilk : gBSilk, txt, gt.slice(2), gt.slice(5), side === 1, side === 0 ? topSilkCol : botTxtCol);
   });
 
   renderPcbFlowLayer();
@@ -1633,13 +1732,7 @@ function applyPcbMode(mode) {
   const isMir = mode === "bottom";
   const root = document.getElementById("pcbRoot");
   if (root) root.setAttribute("transform", isMir ? `translate(${2*pcbCenterX},0) scale(-1,1)` : "");
-  pcbSvg.querySelectorAll(".pcb-txt").forEach(t => {
-    const bx = parseFloat(t.dataset.bx), by = parseFloat(t.dataset.by);
-    let ang = ((parseFloat(t.dataset.ang || 0) % 360) + 360) % 360;
-    if (ang > 90 && ang <= 270) ang = (ang + 180) % 360;
-    if (isMir) t.setAttribute("transform", `translate(${bx},${by}) scale(-1,1) rotate(${-ang}) translate(${-bx},${-by})`);
-    else t.setAttribute("transform", ang ? `translate(${bx},${by}) rotate(${-ang}) translate(${-bx},${-by})` : "");
-  });
+  pcbSvg.querySelectorAll(".pcb-txt").forEach(t => placePcbText(t, isMir));
   pcbSvg.querySelectorAll(".finding-pin-txt").forEach(t => t.setAttribute("transform", isMir ? "scale(-1,1)" : ""));
   applyPcbLayers();
   if (typeof updateCallouts === "function") updateCallouts();
@@ -2195,6 +2288,37 @@ function hexToRgb01(hex) {
 }
 
 // Ear-clipping triangulation for arbitrary simple 2D polygon (CCW in wx,wy)
+// Pieces of board, each [outline, cut-out, ...]
+function boardPieces() {
+  if (PCB.pieces && PCB.pieces.length) return PCB.pieces;
+  return PCB.outline && PCB.outline.length >= 3 ? [[PCB.outline]] : [];
+}
+
+function ringArea(ring) {
+  return ring.reduce((sum, a, i) => { const b = ring[(i + 1) % ring.length]; return sum + (a[0]*b[1] - b[0]*a[1]) / 2; }, 0);
+}
+
+// One ring out of an outline and its cut-outs: a bridge leads into each cut-out and back
+function bridgeCutouts([outer, ...holes]) {
+  const right = h => Math.max(...h.map(p => p[0]));
+  let ring = outer.slice();
+  holes.slice().sort((a, b) => right(b) - right(a)).forEach(h => {
+    const m = h.reduce((k, p, i) => p[0] > h[k][0] ? i : k, 0), M = h[m];
+    // Straight to the right from the rightmost point of the cut-out: the edge met first
+    let hit = -1, hx = Infinity;
+    ring.forEach((a, i) => {
+      const b = ring[(i + 1) % ring.length];
+      if ((a[1] > M[1]) === (b[1] > M[1])) return;
+      const x = a[0] + (M[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+      if (x >= M[0] && x < hx) { hx = x; hit = i; }
+    });
+    if (hit < 0) return;
+    const I = [hx, M[1]];
+    ring = [...ring.slice(0, hit + 1), I, ...h.slice(m), ...h.slice(0, m + 1), I, ...ring.slice(hit + 1)];
+  });
+  return ring;
+}
+
 function triangulatePoly2D(pts) {
   const clean = [];
   for (let i = 0; i < pts.length; i++) {
@@ -2240,6 +2364,8 @@ function triangulatePoly2D(pts) {
       for (let j = 0; j < idx.length; j++) {
         const k = idx[j];
         if (k === i0 || k === i1 || k === i2) continue;
+        // A bridge to a cut-out passes its two ends twice
+        if ([a, b, c].some(v => Math.abs(v[0] - poly[k][0]) < 1e-9 && Math.abs(v[1] - poly[k][1]) < 1e-9)) continue;
         if (ptInTri(poly[k], a, b, c)) { anyInside = true; break; }
       }
       if (!anyInside) {
@@ -2448,6 +2574,20 @@ function canvasArc3pt(ctx, x1, y1, xm, ym, x2, y2) {
   ctx.stroke();
 }
 
+// Print silkscreen text on a face of the board, mirrored on the bottom, whose picture is mirrored as a whole
+function printText(ctx, txt, x, y, ang, [size, across, along, bold], side, ppm) {
+  const lines = String(txt).split("\n"), top = size - noteHeight(lines, size) * (along + 1) / 2;
+  ctx.save();
+  ctx.translate(x, y);
+  if (side === 1) ctx.scale(-1, 1);
+  ctx.rotate((side === 1 ? ang : -ang) * Math.PI / 180);
+  ctx.scale(PRINT_WIDTH, 1);
+  ctx.font = `${bold ? 700 : 500} ${Math.max(7, Math.round(size * TEXT_SCALE * ppm))}px ui-monospace, monospace`;
+  ctx.textAlign = across < 0 ? "left" : across > 0 ? "right" : "center"; ctx.textBaseline = "alphabetic";
+  lines.forEach((ln, i) => ctx.fillText(ln, 0, (top + i * size * TEXT_PITCH) * ppm));
+  ctx.restore();
+}
+
 // Bake high-resolution Top/Bottom PCB face textures (soldermask + copper + ENIG/HASL pads + silkscreen + holes)
 function buildBoardFaceCanvas(side) {
   const [bx0, by0, bx1, by1] = PCB.bbox;
@@ -2603,7 +2743,7 @@ function buildBoardFaceCanvas(side) {
 
     PCB.fps.forEach(fp => {
       if (fp.s !== side) return;
-      const tpl = PCB.tpls[fp.l] || [];
+      const tpl = PCB.tpls[fp.t] || [];
       if (tpl.length) {
         ctx.save();
         ctx.translate(tx(fp.x), ty(fp.y));
@@ -2641,15 +2781,7 @@ function buildBoardFaceCanvas(side) {
         });
       }
       if (fp.ri && !fp.ri[3]) {
-        const [rx, ry, rang] = fp.ri;
-        ctx.save();
-        ctx.translate(tx(rx), ty(ry));
-        if (side === 1) ctx.scale(-1, 1);
-        ctx.rotate((side === 1 ? rang : -rang) * Math.PI / 180);
-        ctx.font = `600 ${Math.max(7, Math.round(1.0 * ppm))}px ui-monospace, monospace`;
-        ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.fillText(fp.r, 0, 0);
-        ctx.restore();
+        printText(ctx, fp.r, tx(fp.ri[0]), ty(fp.ri[1]), fp.ri[2], fp.ri.slice(4), side, ppm);
       }
     });
 
@@ -2676,16 +2808,8 @@ function buildBoardFaceCanvas(side) {
     });
 
     PCB.texts.forEach(gt => {
-      const [tside, txt, gx, gy, gang, gsz] = gt;
-      if (tside !== side) return;
-      ctx.save();
-      ctx.translate(tx(gx), ty(gy));
-      if (side === 1) ctx.scale(-1, 1);
-      ctx.rotate((side === 1 ? gang : -gang) * Math.PI / 180);
-      ctx.font = `${gsz > 1.3 ? "700" : "500"} ${Math.max(7, Math.round(gsz * 0.95 * ppm))}px ui-monospace, monospace`;
-      ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(txt, 0, 0);
-      ctx.restore();
+      const [tside, txt, gx, gy, gang] = gt;
+      if (tside === side) printText(ctx, txt, tx(gx), ty(gy), gang, gt.slice(5), side, ppm);
     });
   }
 
@@ -2825,19 +2949,17 @@ function rebuild3dScene() {
   const zBotSkin = zBot - 0.02 - explodeGap * 0.45;
 
   const toW = (x, y) => [x - cx, -(y - cy)];
-  const rawOutline = (PCB.outline && PCB.outline.length >= 3)
-    ? PCB.outline
-    : [[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]];
-  const wOutline = rawOutline.map(p => toW(p[0], p[1]));
-
-  // Ensure CCW winding for outline walls
-  let area = 0;
-  for (let i = 0; i < wOutline.length; i++) {
-    const a = wOutline[i], b = wOutline[(i + 1) % wOutline.length];
-    area += a[0]*b[1] - b[0]*a[1];
-  }
-  const ccwOutline = area >= 0 ? wOutline : wOutline.slice().reverse();
-  const faceTris = triangulatePoly2D(ccwOutline);
+  const pieces = boardPieces().length ? boardPieces() : [[[[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]]]];
+  const wallRings = [], faceTris = [];
+  pieces.forEach(rings => {
+    // Walls look outward: the outline runs counter-clockwise, the cut-outs clockwise
+    const wRings = rings.map((ring, i) => {
+      const w = ring.map(p => toW(p[0], p[1]));
+      return (ringArea(w) >= 0) === (i === 0) ? w : w.reverse();
+    });
+    wallRings.push(...wRings);
+    faceTris.push(...triangulatePoly2D(bridgeCutouts(wRings)));
+  });
 
   // Textured Top & Bottom board skins (8 floats/vert: px,py,pz, nx,ny,nz, u,v)
   const topSkin = [], botSkin = [];
@@ -2864,10 +2986,10 @@ function rebuild3dScene() {
   const isMetal = Boolean(PCB.stackup && PCB.stackup.is_metal_core);
   const coreRgb = isMetal ? [0.70, 0.74, 0.79, 1.0] : [0.46, 0.49, 0.36, 1.0];
   const coreSpec = isMetal ? 0.85 : 0.12;
-  for (let i = 0; i < ccwOutline.length; i++) {
-    const a = ccwOutline[i], b = ccwOutline[(i + 1) % ccwOutline.length];
+  wallRings.forEach(ring => ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length];
     pushQuad(opaque, [a[0], a[1], zBot], [b[0], b[1], zBot], [b[0], b[1], zTop], [a[0], a[1], zTop], coreRgb, coreSpec);
-  }
+  }));
   if (explodeGap > 0.2) {
     faceTris.forEach(([a, b, c]) => {
       pushTri(opaque, [a[0], a[1], zTop], [b[0], b[1], zTop], [c[0], c[1], zTop], [0, 0, 1], coreRgb, coreSpec);
@@ -3361,16 +3483,16 @@ function draw3d() {
     ctx.clearRect(0, 0, rect.width, rect.height);
     const cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
     const thick = PCB.stackup ? PCB.stackup.thickness_mm : 1.6;
-    const outline = (PCB.outline && PCB.outline.length >= 3) ? PCB.outline : [[bx0,by0],[bx1,by0],[bx1,by1],[bx0,by1]];
-    const pts = outline.map(p => project3dPoint(p[0] - cx, -(p[1] - cy), thick/2, mvp, rect.width, rect.height)).filter(Boolean);
-    if (pts.length >= 3) {
-      ctx.beginPath();
+    const pieces = boardPieces().length ? boardPieces() : [[[[bx0,by0],[bx1,by0],[bx1,by1],[bx0,by1]]]];
+    ctx.beginPath();
+    pieces.flat().forEach(ring => {
+      const pts = ring.map(p => project3dPoint(p[0] - cx, -(p[1] - cy), thick/2, mvp, rect.width, rect.height)).filter(Boolean);
       pts.forEach((p, i) => i ? ctx.lineTo(p.sx, p.sy) : ctx.moveTo(p.sx, p.sy));
       ctx.closePath();
-      ctx.fillStyle = (PCB.stackup && PCB.stackup.mask_hex) || "#1a1d21";
-      ctx.fill();
-      ctx.strokeStyle = "#64748b"; ctx.stroke();
-    }
+    });
+    ctx.fillStyle = (PCB.stackup && PCB.stackup.mask_hex) || "#1a1d21";
+    ctx.fill("evenodd");
+    ctx.strokeStyle = "#64748b"; ctx.stroke();
   }
 
   // Update floating 3D selection callout labels (cull far-side labels behind opaque board)
