@@ -7,6 +7,7 @@ import json
 import re
 import subprocess
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -177,6 +178,7 @@ def discover_project(target: str | Path) -> KiCadProject:
                 text_vars = {str(k): str(v) for k, v in raw_vars.items()}
         except Exception:
             pass
+    text_vars.setdefault("CURRENT_DATE", date.today().isoformat())
 
     return KiCadProject(
         name=stem,

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import math
 import re
 from pathlib import Path
 from typing import Any
 
-from .sexpr import child, children, parse_sexpr, rd, xform_sch
+from .sexpr import child, children, color_of, is_hidden, parse_sexpr, rd, text_style, xform_sch
 
 _VAR_RE = re.compile(r"\$\{([^}]+)\}")
 
@@ -19,14 +20,57 @@ def _expand_vars(text: str, vars_map: dict[str, str]) -> str:
     return _VAR_RE.sub(_rep, text)
 
 
-def _is_hidden(prop_node: list[Any]) -> bool:
-    eff = child(prop_node, "effects")
-    if eff is not None:
-        h = child(eff, "hide")
-        if h is not None and (len(h) == 1 or h[1] == "yes"):
-            return True
-    h2 = child(prop_node, "hide")
-    return h2 is not None and (len(h2) == 1 or h2[1] == "yes")
+_UNIT_RE = re.compile(r"_(\d+)_(\d+)$")
+
+
+def _field_place(prop: list[Any], at: list[Any], ang: float, mirror: str) -> list[Any]:
+    """Where and how a symbol's reference or value shows: [x, y, angle (0 or 90), text style].
+
+    KiCad turns and mirrors a field together with its symbol, then sets the text so that it reads from the left
+    or from below: what was left of its point can come to lie right of it.
+    """
+    style = text_style(prop)
+    rad = math.radians(float(at[3]) if len(at) > 3 else 0.0)
+    c, s = math.cos(rad), math.sin(rad)
+    # Where the text runs to and where its top is, on the sheet (y down)
+    run_x, run_y = xform_sch(0.0, 0.0, ang, mirror, c, s)
+    top_x, top_y = xform_sch(0.0, 0.0, ang, mirror, -s, c)
+    upright = abs(run_y) > abs(run_x)
+    if run_y > 0 if upright else run_x < 0:
+        style[1] = -style[1]
+    if top_x > 0 if upright else top_y > 0:
+        style[2] = -style[2]
+    return [rd(at[1]), rd(at[2]), 90 if upright else 0, style]
+
+
+def _page_number(node: list[Any] | None) -> str:
+    """The page number that KiCad prints on a sheet, from its `(path ... (page "7"))`."""
+    for path in children(node or [], "path"):
+        page = child(path, "page")
+        if page and len(page) > 1:
+            return str(page[1])
+    return ""
+
+
+def _unit_letter(unit: int) -> str:
+    """Unit 1 is A, 26 is Z, 27 is AA, as KiCad writes them behind the reference."""
+    letters = ""
+    while unit > 0:
+        unit, rest = divmod(unit - 1, 26)
+        letters = chr(65 + rest) + letters
+    return letters
+
+
+def _hides(sym: list[Any], key: str) -> bool:
+    """True where a symbol hides all its pin numbers or names: `(pin_numbers (hide yes))` or `(pin_numbers hide)`."""
+    node = child(sym, key)
+    return node is not None and is_hidden(node)
+
+
+def _lib_key(lib: str, unit: int, style: int, lib_syms: dict[str, Any]) -> str:
+    """Drawing of one unit (gate A, bank 3, supply pins) of a symbol, or the symbol where it has one drawing only."""
+    key = f"{lib}#{unit}.{style}"
+    return key if key in lib_syms else lib
 
 
 def _extract_lib_symbols(sch_tree: list[Any], lib_syms: dict[str, Any]) -> None:
@@ -39,15 +83,17 @@ def _extract_lib_symbols(sch_tree: list[Any], lib_syms: dict[str, Any]) -> None:
             continue
         prims: list[Any] = []
         pins: list[Any] = []
+        no_names = _hides(sym, "pin_names")
+        no_numbers = _hides(sym, "pin_numbers")
+        off_node = child(child(sym, "pin_names") or [], "offset")
+        name_offset = rd(off_node[1]) if off_node and len(off_node) > 1 else 0.51
 
         def _walk(node: list[Any]) -> None:
             for ch in node[2:]:
                 if not isinstance(ch, list) or not ch:
                     continue
                 k = ch[0]
-                if k == "symbol":
-                    _walk(ch)
-                elif k == "polyline":
+                if k == "polyline":
                     pts_node = child(ch, "pts")
                     if not pts_node:
                         continue
@@ -100,15 +146,51 @@ def _extract_lib_symbols(sch_tree: list[Any], lib_syms: dict[str, Any]) -> None:
                     nu_node = child(ch, "number")
                     nm = nm_node[1] if nm_node else ""
                     nu = nu_node[1] if nu_node else ""
-                    nh = nm_node is not None and _is_hidden(nm_node)
-                    nuh = nu_node is not None and _is_hidden(nu_node)
+                    nh = no_names or (nm_node is not None and is_hidden(nm_node))
+                    nuh = no_numbers or (nu_node is not None and is_hidden(nu_node))
                     ang = rd(at[3], 0) if len(at) > 3 else 0
+                    # A hidden pin (a stacked ground ball, say) still connects, but KiCad doesn't draw it
+                    hidden = 1 if is_hidden(ch) else 0
                     pins.append(
-                        [rd(at[1]), rd(at[2]), ang, rd(ln[1]), "" if nh else nm, "" if nuh else nu]
+                        [rd(at[1]), rd(at[2]), ang, rd(ln[1]), "" if nh else nm, "" if nuh else nu, hidden]
                     )
+                elif k == "text":
+                    at = child(ch, "at")
+                    if at and ch[1] and not is_hidden(ch):
+                        # A symbol's own text keeps its angle in tenths of a degree
+                        ang = rd(float(at[3]) / 10, 0) if len(at) > 3 else 0
+                        prims.append(["T", ch[1], rd(at[1]), rd(at[2]), ang, text_style(ch)])
 
+        # A symbol keeps its drawing in parts named NAME_<unit>_<body style>; 0 stands for "in all of them"
         _walk(sym)
-        lib_syms[sname] = {"g": prims, "p": pins}
+        parts: dict[tuple[int, int], tuple[list[Any], list[Any]]] = {(0, 0): (prims, pins)}
+        for sub in children(sym, "symbol"):
+            m = _UNIT_RE.search(str(sub[1]))
+            key = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+            prims, pins = parts.setdefault(key, ([], []))
+            _walk(sub)
+        units = sorted({u for u, _ in parts if u}) or [1]
+        styles = sorted({s for _, s in parts if s}) or [1]
+        for unit in units:
+            for style in styles:
+                own = [parts[k] for k in ((0, 0), (0, style), (unit, 0), (unit, style)) if k in parts]
+                lib = {"g": [g for p in own for g in p[0]], "p": [q for p in own for q in p[1]], "o": name_offset}
+                if len(units) > 1:
+                    lib["u"] = _unit_letter(unit)
+                if len(units) == 1 and len(styles) == 1:
+                    lib_syms[sname] = lib
+                else:
+                    lib_syms[f"{sname}#{unit}.{style}"] = lib
+                    lib_syms.setdefault(sname, lib)
+
+
+def _int_of(node: list[Any], keys: tuple[str, ...]) -> int:
+    """The number in the first of these children, 1 where there is none (unit, body style)."""
+    for key in keys:
+        n = child(node, key)
+        if n and len(n) > 1 and str(n[1]).isdigit():
+            return int(n[1])
+    return 1
 
 
 def _trace_sheet_nets(
@@ -180,18 +262,20 @@ def parse_schematic_hierarchy(
     visited: set[Path] = set()
 
     # First pass: collect ordered sheet list via DFS
-    queue: list[tuple[Path, str, str]] = [(root_sch.resolve(), "/", "Root")]
-    ordered: list[tuple[Path, str, str, list[Any]]] = []
+    queue: list[tuple[Path, str, str, str]] = [(root_sch.resolve(), "/", "Root", "1")]
+    ordered: list[tuple[Path, str, str, list[Any], str]] = []
 
     while queue:
-        path, spath, sname = queue.pop(0)
+        path, spath, sname, page = queue.pop(0)
         if path in visited or not path.is_file():
             continue
         visited.add(path)
         tree = parse_sexpr(path.read_text(encoding="utf-8", errors="replace"))
-        ordered.append((path, spath, sname, tree))
+        if not ordered:
+            page = _page_number(child(tree, "sheet_instances")) or page
+        ordered.append((path, spath, sname, tree, page))
         # Find child sheets
-        child_sheets: list[tuple[Path, str, str]] = []
+        child_sheets: list[tuple[Path, str, str, str]] = []
         for sh in children(tree, "sheet"):
             props = {p[1]: p[2] for p in children(sh, "property") if len(p) >= 3}
             sf = props.get("Sheetfile") or props.get("Sheet file") or ""
@@ -199,13 +283,29 @@ def parse_schematic_hierarchy(
             if sf:
                 sub_path = (path.parent / sf).resolve()
                 sub_hier = f"{spath.rstrip('/')}/{sn}/"
-                child_sheets.append((sub_path, sub_hier, sn))
+                sub_page = next(
+                    (
+                        n
+                        for n in map(_page_number, children(child(sh, "instances") or [], "project"))
+                        if n
+                    ),
+                    "",
+                )
+                child_sheets.append((sub_path, sub_hier, sn, sub_page))
         # Keep document order
         queue = child_sheets + queue
 
     total_pages = len(ordered)
 
-    for page_idx, (path, spath, sname, tree) in enumerate(ordered, start=1):
+    # Sheets go by the page numbers that KiCad prints on them, and by their order where those aren't plain numbers
+    pages = [o[4] for o in ordered]
+    if all(p.isdigit() for p in pages) and len({int(p) for p in pages}) == len(pages):
+        ordered.sort(key=lambda o: int(o[4]))
+    else:
+        ordered = [(*o[:4], str(i)) for i, o in enumerate(ordered, start=1)]
+
+    for path, spath, sname, tree, page in ordered:
+        page_idx = int(page)
         _extract_lib_symbols(tree, lib_syms)
         tb = child(tree, "title_block")
         title = sname
@@ -217,10 +317,11 @@ def parse_schematic_hierarchy(
             d_node = child(tb, "date")
             if t_node and len(t_node) > 1 and t_node[1]:
                 title = t_node[1]
+            # A title block that says "${REVISION}" means the project's text variable
             if r_node and len(r_node) > 1 and r_node[1]:
-                rev = r_node[1]
+                rev = _expand_vars(r_node[1], base_vars)
             if d_node and len(d_node) > 1 and d_node[1]:
-                date = d_node[1]
+                date = _expand_vars(d_node[1], base_vars)
 
         sheet_vars = {
             **base_vars,
@@ -285,13 +386,20 @@ def parse_schematic_hierarchy(
         for tx in children(tree, "text"):
             at = child(tx, "at")
             if at:
-                texts.append([_expand_vars(tx[1], sheet_vars), rd(at[1]), rd(at[2])])
+                ang = rd(at[3], 0) if len(at) > 3 else 0
+                texts.append(
+                    [_expand_vars(tx[1], sheet_vars), rd(at[1]), rd(at[2]), ang, text_style(tx)]
+                )
 
         tboxes: list[list[Any]] = []
         for tb_node in children(tree, "text_box"):
             at = child(tb_node, "at")
             sz = child(tb_node, "size")
             if at and sz:
+                style = text_style(tb_node)
+                edge = child(tb_node, "stroke") or []
+                width = child(edge, "width")
+                gaps = child(tb_node, "margins")
                 tboxes.append(
                     [
                         _expand_vars(tb_node[1], sheet_vars),
@@ -299,6 +407,13 @@ def parse_schematic_hierarchy(
                         rd(at[2]),
                         rd(sz[1]),
                         rd(sz[2]),
+                        style,
+                        # Border: its width (0 is KiCad's own, -1 none) and its colour; then the four margins
+                        [
+                            0 if not width or len(width) < 2 else -1 if float(width[1]) < 0 else rd(width[1]),
+                            color_of(edge),
+                        ],
+                        [rd(v) for v in gaps[1:5]] if gaps and len(gaps) > 4 else [rd(style[0] * 0.75)] * 4,
                     ]
                 )
 
@@ -329,6 +444,14 @@ def parse_schematic_hierarchy(
             if not lib_node or not at:
                 continue
             lib_id = lib_node[1]
+            # An edited symbol lies in the sheet under a name of its own
+            own_name = child(sy, "lib_name")
+            lib_key = _lib_key(
+                own_name[1] if own_name and own_name[1] in lib_syms else lib_id,
+                _int_of(sy, ("unit",)),
+                _int_of(sy, ("body_style", "convert")),
+                lib_syms,
+            )
             sx, sy_y = float(at[1]), float(at[2])
             ang = float(at[3]) if len(at) > 3 else 0.0
             mir_node = child(sy, "mirror")
@@ -346,14 +469,14 @@ def parse_schematic_hierarchy(
                     continue
                 pname, pval = p[1], p[2]
                 props_map[pname] = pval
-                if pname == "Reference" and not _is_hidden(p):
+                if pname == "Reference" and not is_hidden(p):
                     pat = child(p, "at")
                     if pat:
-                        rp = [rd(pat[1]), rd(pat[2]), rd(pat[3], 0) if len(pat) > 3 else 0]
-                elif pname == "Value" and not _is_hidden(p):
+                        rp = _field_place(p, pat, ang, mir)
+                elif pname == "Value" and not is_hidden(p):
                     pat = child(p, "at")
                     if pat:
-                        vp = [rd(pat[1]), rd(pat[2]), rd(pat[3], 0) if len(pat) > 3 else 0]
+                        vp = _field_place(p, pat, ang, mir)
 
             ref = props_map.get("Reference", "")
             val = props_map.get("Value", "")
@@ -382,7 +505,7 @@ def parse_schematic_hierarchy(
 
             # Compute pin positions in sheet coordinates for connectivity/flow
             sym_pins: list[list[Any]] = []
-            lib_def = lib_syms.get(lib_id)
+            lib_def = lib_syms.get(lib_key)
             if lib_def and not ref.startswith("#"):
                 for pin in lib_def["p"]:
                     wx, wy = xform_sch(sx, sy_y, ang, mir, float(pin[0]), float(pin[1]))
@@ -390,7 +513,7 @@ def parse_schematic_hierarchy(
 
             syms.append(
                 {
-                    "l": lib_id,
+                    "l": lib_key,
                     "r": ref,
                     "v": val,
                     "x": rd(sx),
@@ -401,6 +524,7 @@ def parse_schematic_hierarchy(
                     "vp": vp,
                     "dnp": 1 if dnp else 0,
                     "pins": sym_pins,
+                    "u": lib_def.get("u", "") if lib_def else "",
                 }
             )
 
