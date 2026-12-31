@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import base64
-import io
 import json
-import mimetypes
 import shutil
 import subprocess
 import tempfile
@@ -13,30 +10,8 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from .images import encode_image_data_uri
 from .project import KiCadProject, schematic_hierarchy_sha256, sha256_file
-
-
-def encode_image_data_uri(path: Path, max_dim: int = 1280, quality: int = 82) -> str:
-    """Encode an image as a self-contained data URI (WebP via Pillow if available, else raw)."""
-    if not path.is_file():
-        return ""
-    try:
-        from PIL import Image  # type: ignore
-
-        with Image.open(path) as im:
-            w, h = im.size
-            if max(w, h) > max_dim:
-                scale = max_dim / max(w, h)
-                im = im.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.LANCZOS)
-            buf = io.BytesIO()
-            im.save(buf, format="WEBP", quality=quality, method=5)
-            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-            return f"data:image/webp;base64,{b64}"
-    except Exception:
-        mime, _ = mimetypes.guess_type(path.name)
-        mime = mime or "image/png"
-        b64 = base64.b64encode(path.read_bytes()).decode("ascii")
-        return f"data:{mime};base64,{b64}"
 
 
 def _limit(sign: str, value: Any, unit: str, note: str = "") -> str:

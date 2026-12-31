@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import shutil
+import struct
 import subprocess
+import zlib
 from pathlib import Path
 
 import pytest
@@ -12,6 +15,7 @@ import pytest
 import kicad_review
 from kicad_review.checks import run_prefab_checks
 from kicad_review.flow import _classify_net
+from kicad_review.images import picture_size
 from kicad_review.pcb import parse_pcb
 from kicad_review.schematic import parse_schematic_hierarchy
 
@@ -200,8 +204,171 @@ def test_text_boxes_keep_their_border_and_margins(tmp_path: Path):
         encoding="utf-8",
     )
     note, title = parse_schematic_hierarchy(root)["sheets"][0]["tboxes"]
-    assert note == ["Keep this", 1, 2, 30, 10, [2, -1, -1, 0, "", ""], [0.5, "#0000ff"], [1, 2, 3, 4]]
-    assert title[5:] == [[6, 0, 0, 1, "", ""], [-1, ""], [4.5] * 4]
+    assert note == ["Keep this", 1, 2, 30, 10, [2, -1, -1, 0, "", ""], [0.5, "#0000ff"], [1, 2, 3, 4], ""]
+    assert title[5:] == [[6, 0, 0, 1, "", ""], [-1, ""], [4.5] * 4, ""]
+
+
+def test_what_is_drawn_on_a_sheet_keeps_its_color_and_fill(tmp_path: Path):
+    root = tmp_path / "p.kicad_sch"
+    root.write_text(
+        _sheet(
+            "Cover",
+            """(polyline (pts (xy 1 2) (xy 3 4)) (stroke (width 0.5) (type dash) (color 194 0 0 1)) (fill (type none)))
+(circle (center 10 10) (radius 5) (stroke (width 0) (type solid)) (fill (type color) (color 0 0 255 0.5)))
+(arc (start 0 0) (mid 1 1) (end 2 0) (stroke (width -0.0001) (type solid) (color 0 128 0 1)) (fill (type outline)))
+(bezier (pts (xy 0 0) (xy 1 5) (xy 2 -5) (xy 3 0)) (stroke (width 0) (type dot)) (fill (type background)))
+(rule_area (dnp no) (polyline (pts (xy 0 0) (xy 9 0) (xy 9 9)) (stroke (width 0) (type dash)) (fill (type none))))""",
+        ),
+        encoding="utf-8",
+    )
+    sheet = parse_schematic_hierarchy(root)["sheets"][0]
+    assert sheet["shapes"] == [
+        [["P", [1, 2, 3, 4]], [0.5, "#c20000", "dash"], ""],
+        [["C", 10, 10, 5], [0, "", "solid"], "#0000ff80"],
+        [["A", 0, 0, 1, 1, 2, 0], [-1, "#008000", "solid"], "#008000"],
+        [["B", [0, 0, 1, 5, 2, -5, 3, 0]], [0, "", "dot"], "#ffffc2"],
+        [["P", [0, 0, 9, 0, 9, 9]], [0, "#dc2626", "dash"], ""],
+    ]
+
+
+def test_a_box_around_parts_is_a_frame(tmp_path: Path):
+    root = tmp_path / "p.kicad_sch"
+    line = "(stroke (width 0.2) (type dash) (color 132 132 132 1)) (fill (type none))"
+    root.write_text(
+        _sheet(
+            "Amps",
+            DUAL + _placed(1, 50, "50 0", "56 50 0", "")
+            + f"(rectangle (start 80 80) (end 20 20) {line}) (rectangle (start 100 20) (end 120 40) {line})",
+        ),
+        encoding="utf-8",
+    )
+    sheet = parse_schematic_hierarchy(root)["sheets"][0]
+    assert sheet["rects"] == [[20, 20, 80, 80, "#848484", ""]]
+    assert sheet["shapes"] == [[["P", [100, 20, 120, 20, 120, 40, 100, 40, 100, 20]], [0.2, "#848484", "dash"], ""]]
+
+
+def _table(flags: str, cells: list[tuple[int, int, int, int, int, int]]) -> str:
+    """Cells as x, y, width, height and how many columns and rows each spans."""
+    external, header, rows, cols = flags.split()
+    body = " ".join(
+        f"""(table_cell "c{i}" (at {x} {y} 0) (size {w} {h}) (margins 1 1 1 1) (span {across} {down}) (fill (type none))
+  (effects (font (size 1.27 1.27)) (justify left top)))"""
+        for i, (x, y, w, h, across, down) in enumerate(cells)
+    )
+    return f"""(table (column_count 2)
+  (border (external {external}) (header {header}) (stroke (width 0.4) (type solid)))
+  (separators (rows {rows}) (cols {cols}) (stroke (width 0) (type dash))) (cells {body}))"""
+
+
+def test_tables_have_their_cells_and_lines(tmp_path: Path):
+    root = tmp_path / "p.kicad_sch"
+    grid = [(x, y, 10, 5, 1, 1) for y in (0, 5, 10) for x in (0, 10)]
+    root.write_text(_sheet("Revisions", _table("yes yes no no", grid)), encoding="utf-8")
+    sheet = parse_schematic_hierarchy(root)["sheets"][0]
+    assert sheet["tboxes"][3] == ["c3", 10, 5, 10, 5, [1.27, -1, -1, 0, "", ""], [-1, ""], [1] * 4, ""]
+    # A header is parted from the rest, and its cells from each other, by lines like the border
+    border = [0.4, "", "solid"]
+    assert sheet["shapes"] == [
+        [["P", [10, 0, 10, 5]], border, ""],
+        [["P", [0, 5, 10, 5]], border, ""],
+        [["P", [10, 5, 20, 5]], border, ""],
+        [["P", [0, 0, 20, 0, 20, 15, 0, 15, 0, 0]], border, ""],
+    ]
+
+    # The first cell spans both columns, so there is no line in it and the cell under it isn't there
+    wide = [(0, 0, 20, 5, 2, 1), (10, 0, 10, 5, 0, 0), *grid[2:]]
+    root.write_text(_sheet("Revisions", _table("no no yes yes", wide)), encoding="utf-8")
+    sheet = parse_schematic_hierarchy(root)["sheets"][0]
+    assert [t[0] for t in sheet["tboxes"]] == ["c0", "c2", "c3", "c4", "c5"]
+    between = [0.15, "", "dash"]
+    assert sheet["shapes"] == [
+        [["P", [0, 5, 20, 5]], between, ""],
+        [["P", [10, 5, 10, 10]], between, ""],
+        [["P", [0, 10, 10, 10]], between, ""],
+        [["P", [10, 10, 20, 10]], between, ""],
+        [["P", [10, 10, 10, 15]], between, ""],
+    ]
+
+
+def _png(w: int, h: int, per_metre: int = 0) -> bytes:
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    return b"".join([
+        b"\x89PNG\r\n\x1a\n",
+        chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)),
+        chunk(b"pHYs", struct.pack(">IIB", per_metre, per_metre, 1)) if per_metre else b"",
+        chunk(b"IDAT", zlib.compress((b"\0" + b"\xc0" * w) * h)),
+        chunk(b"IEND", b""),
+    ])
+
+
+def _jpeg_head(w: int, h: int, unit: int, density: int) -> bytes:
+    jfif = b"JFIF\0\1\1" + struct.pack(">BHHBB", unit, density, density, 0, 0)
+    frame = struct.pack(">BHHB", 8, h, w, 3) + bytes(9)
+    return b"\xff\xd8\xff\xe0" + struct.pack(">H", len(jfif) + 2) + jfif + b"\xff\xc0" + struct.pack(">H", len(frame) + 2) + frame
+
+
+@pytest.mark.parametrize(
+    ("raw", "width"),
+    [
+        # Widths that KiCad 10.0.9 gives pictures of 300 pixels
+        (_png(300, 150), 25.4),
+        (_png(300, 150, 5906), 50.8),
+        (_png(300, 150, 2835), 107.32),
+        (_jpeg_head(300, 150, 1, 200), 38.1),
+        (_jpeg_head(300, 150, 0, 1), 25.4),
+    ],
+)
+def test_pictures_are_as_large_as_in_kicad(raw: bytes, width: float):
+    size = picture_size(raw)
+    assert size is not None
+    assert size == (pytest.approx(width, abs=0.01), pytest.approx(width / 2, abs=0.01))
+
+
+def test_a_picture_lies_around_its_middle(tmp_path: Path):
+    root = tmp_path / "p.kicad_sch"
+    data = base64.b64encode(_png(300, 150)).decode()
+    root.write_text(
+        _sheet("Cover", f'(image (at 100 50) (scale 2) (data "{data[:76]}" "{data[76:]}")) (image (at 1 1) (data "bm9uZQ=="))'),
+        encoding="utf-8",
+    )
+    (picture,) = parse_schematic_hierarchy(root)["sheets"][0]["pics"]
+    assert picture[:4] == [74.6, 37.3, 50.8, 25.4]
+    assert picture[4].startswith("data:image/")
+    (picture,) = parse_schematic_hierarchy(root, embed_images=False)["sheets"][0]["pics"]
+    assert picture[4] == ""
+
+
+def test_only_parts_that_are_not_fitted_are_crossed_out(tmp_path: Path):
+    root = tmp_path / "p.kicad_sch"
+    kinds = {"TP1": "(in_bom no) (dnp no)", "R1": "(in_bom yes) (dnp yes)", "R2": "(in_bom yes) (dnp no)", "R3": ""}
+    root.write_text(
+        _sheet(
+            "Parts",
+            "".join(
+                f"""(symbol (lib_id "Device:R") (at 10 10 0) (unit 1) {how} (property "Reference" "{ref}" (at 0 0 0))
+  (property "Value" "1k" (at 0 0 0)) (property "Populate" "{0 if ref == 'R3' else 1}" (at 0 0 0)))"""
+                for ref, how in kinds.items()
+            ),
+        ),
+        encoding="utf-8",
+    )
+    sch = parse_schematic_hierarchy(root)
+    assert [s["r"] for s in sch["sheets"][0]["syms"] if s["dnp"]] == ["R1", "R3"]
+    # A test pad isn't bought either, so the parts list goes without it
+    assert [r for r, part in sch["bom_parts"].items() if part["dnp"]] == ["TP1", "R1", "R3"]
+
+
+def test_a_block_diagram_that_is_still_missing_is_a_finding(tmp_path: Path):
+    root = tmp_path / "p.kicad_sch"
+    root.write_text(
+        _sheet("Architecture", '(text "ARCHITECTURE DIAGRAM: NOT DRAWN YET" (at 9 9 0) (effects (font (size 3 3))))'),
+        encoding="utf-8",
+    )
+    (finding,) = run_prefab_checks({}, parse_schematic_hierarchy(root))
+    assert finding["sev"] == "low"
+    assert finding["title"] == "Block diagram not drawn yet on sheet [1] Architecture"
 
 
 DUAL = """(lib_symbols (symbol "Amp:Dual" (pin_names (offset 1.016)) (pin_numbers (hide yes))

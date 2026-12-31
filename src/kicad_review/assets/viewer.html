@@ -949,6 +949,23 @@ function schNote(parent, lines, x, y, ang, style, attrs) {
   return g;
 }
 
+// KiCad's dashes in widths of their line, without the round ends
+const DASHES = { dash: [11, 4], dot: [0.2, 4], dash_dot: [11, 4, 0.2, 4], dash_dot_dot: [11, 4, 0.2, 4, 0.2, 4] };
+
+// A line, curve, circle or arc drawn on a sheet
+function schShape(parent, [[form, ...v], [width, color, kind], fill]) {
+  const w = width || 0.35, at = i => `${v[0][i]},${v[0][i+1]}`;
+  el("path", {
+    d: form === "C" ? `M${v[0]-v[2]},${v[1]} a${v[2]},${v[2]} 0 1,0 ${2*v[2]},0 a${v[2]},${v[2]} 0 1,0 ${-2*v[2]},0 Z`
+      : form === "A" ? arcPath(...v)
+      : form === "B" ? `M${at(0)} C${at(2)} ${at(4)} ${at(6)}`
+      : `M${flatToPoints(v[0])}`,
+    fill: fill || "none", stroke: width < 0 ? "none" : color || "#334155", "stroke-width": w,
+    "stroke-linecap": "round", "stroke-linejoin": "round",
+    "stroke-dasharray": DASHES[kind] && DASHES[kind].map(n => (n * w).toFixed(2)).join(" ")
+  }, parent);
+}
+
 // Break lines where they grow wider than w
 function wrapText(txt, w, style) {
   const out = [];
@@ -1010,6 +1027,11 @@ function renderSchematic() {
   sheet.syms.forEach(s => { bump(s.x - 8, s.y - 8); bump(s.x + 8, s.y + 8); });
   sheet.tboxes.forEach(tb => { bump(tb[1], tb[2]); bump(tb[1]+tb[3], tb[2]+tb[4]); });
   sheet.sboxes.forEach(sb => { bump(sb.x, sb.y); bump(sb.x+sb.w, sb.y+sb.h); });
+  sheet.pics.forEach(([x, y, w, h]) => { bump(x, y); bump(x + w, y + h); });
+  sheet.shapes.forEach(([[form, ...v]]) => {
+    const p = form === "C" ? [v[0]-v[2], v[1]-v[2], v[0]+v[2], v[1]+v[2]] : form === "A" ? v : v[0];
+    for (let i = 0; i < p.length; i += 2) bump(p[i], p[i+1]);
+  });
   sheet.texts.forEach(([txt, x, y, ang, st]) => {
     const lines = String(txt).split("\n");
     const w = Math.max(...lines.map(ln => noteWidth(ln, st))), h = noteHeight(lines, st[0]);
@@ -1028,18 +1050,19 @@ function renderSchematic() {
   for (let gy = Math.floor(schBounds.y/10)*10; gy <= schBounds.y + schBounds.h; gy += 10)
     el("line", { x1: schBounds.x, y1: gy, x2: schBounds.x + schBounds.w, y2: gy }, gGrid);
 
-  // Frames, polylines, sub-sheet links
+  // Frames, pictures, drawn shapes, sub-sheet links
   const gDeco = el("g", {}, root);
-  sheet.rects.forEach(r => {
-    el("rect", {
-      x: Math.min(r[0], r[2]), y: Math.min(r[1], r[3]),
-      width: Math.abs(r[2]-r[0]), height: Math.abs(r[3]-r[1]),
-      fill: "rgba(255,255,255,0.55)", stroke: "#2850a7", "stroke-width": 0.45, rx: 0.6
-    }, gDeco);
+  const plate = (x, y, width, height, look) => el("rect", { x, y, width, height, rx: 0.6, ...look }, gDeco);
+  sheet.rects.forEach(([x1, y1, x2, y2, , fill]) => plate(x1, y1, x2 - x1, y2 - y1, { fill: fill || "rgba(255,255,255,0.55)" }));
+  sheet.tboxes.forEach(([, x, y, w, h, , [edge], , fill]) => {
+    if (fill || edge >= 0) plate(x, y, w, h, { fill: fill || "#fffbeb", ...(edge < 0 ? { rx: 0 } : {}) });
   });
-  sheet.polys.forEach(pl => {
-    el("polyline", { points: flatToPoints(pl), fill: "none", stroke: "#334155", "stroke-width": 0.35 }, gDeco);
-  });
+  sheet.pics.forEach(([x, y, width, height, href]) => el("image", { x, y, width, height, href, preserveAspectRatio: "none" }, gDeco));
+  // Grey is how a plain frame is drawn in KiCad, a color of its own means something
+  sheet.rects.forEach(([x1, y1, x2, y2, color]) => plate(x1, y1, x2 - x1, y2 - y1, {
+    fill: "none", stroke: !color || /^#(..)\1\1$/.test(color) ? "#2850a7" : color, "stroke-width": 0.45
+  }));
+  sheet.shapes.forEach(sh => schShape(gDeco, sh));
   sheet.sboxes.forEach(sb => {
     const g = el("g", { style: "cursor:pointer" }, gDeco);
     el("rect", { x: sb.x, y: sb.y, width: sb.w, height: sb.h, fill: "#fef3c7", stroke: "#b45309", "stroke-width": 0.5, rx: 0.8 }, g);
@@ -1061,12 +1084,7 @@ function renderSchematic() {
   sheet.texts.forEach(t => schNote(gDeco, String(t[0]).split("\n"), t[1], t[2], t[3], t[4]));
   sheet.tboxes.forEach(tb => {
     const [txt, x, y, w, h, style, [edge, edgeColor], [ml, mt, mr, mb]] = tb;
-    if (edge >= 0) {
-      el("rect", {
-        x, y, width: w, height: h, rx: 0.5, fill: "#fffbeb",
-        stroke: edgeColor || "#475569", "stroke-width": edge || 0.35
-      }, gDeco);
-    }
+    if (edge >= 0) plate(x, y, w, h, { fill: "none", stroke: edgeColor || "#475569", "stroke-width": edge || 0.35 });
     const [, across, along] = style;
     schNote(
       gDeco, wrapText(txt, w - ml - mr, style),

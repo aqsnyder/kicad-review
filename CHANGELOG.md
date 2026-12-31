@@ -15,10 +15,15 @@ Found by running ten boards of one project through 0.1.0 and holding every page 
 - **Schematic:** a symbol with several units or body styles was drawn with all of them on top of each other. Each unit now shows its own pins and KiCad's letter (`U1H`). Hidden pins, pin names and pin numbers stay hidden.
 - Sheets have the page numbers that KiCad prints on them, instead of their order in the file.
 - Texts, text boxes, references, values, pin names and net labels keep their size, angle, alignment, color and border. A label at 180 degrees runs to the left, a capacitor's value stands beside it and not across it.
+- Tables, pictures, circles, arcs, curves and rule areas on a sheet were left out, so that a cover page had no board views and a revision history no rows. Lines, fills and boxes keep their own color, width and dashes. A box around parts is still drawn as the page's blue frame.
+- Only parts that aren't fitted are crossed out. Test pads, mounting holes and solder jumpers were too, because they are left out of the BOM.
 - `${REVISION}` in a title block that says `${REVISION}`, and `${CURRENT_DATE}`, are filled in.
 - **Flow:** nets are sorted by whole words, so that `PWR_EN`, `VBAT_SENSE` and `SWCLK` are signals.
 - **3D:** contacts that belong to the board (edge fingers, test pads: left out of the BOM and without a model) are flat instead of a connector's body. Models of KiCad's own library are found where KiCad is installed or where `KICAD10_3DMODEL_DIR` points.
 - Studies without a limit say "no limit set" instead of "≤ ?".
+
+### Added
+- Finding "Block diagram not drawn yet" for the architecture page of kicad-project-template that still holds the template's note.
 
 ### Changed
 - `build` puts a net's tracks in order in a fraction of the time: 12 s instead of 22 s for a 12-layer board with 270 parts.

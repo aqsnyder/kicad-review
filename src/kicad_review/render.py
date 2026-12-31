@@ -37,7 +37,7 @@ def build_review_bundle(
     project = discover_project(target)
 
     sch = (
-        parse_schematic_hierarchy(project.sch_path, project.text_vars)
+        parse_schematic_hierarchy(project.sch_path, project.text_vars, embed_images=embed_images)
         if project.sch_path
         else None
     )

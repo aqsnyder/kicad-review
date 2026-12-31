@@ -111,11 +111,36 @@ def text_style(node: list[Any]) -> list[Any]:
 
 
 def color_of(node: list[Any]) -> str:
-    """The `(color r g b a)` in a node as "#rrggbb"; "" where it has none or a clear one, which means KiCad's own."""
+    """The `(color r g b a)` in a node as "#rrggbb", or "#rrggbbaa" where one can see through it.
+
+    "" stands for KiCad's own color: the node has none, or a clear one.
+    """
     col = child(node, "color")
     if col is None or len(col) < 5 or float(col[4]) <= 0:
         return ""
-    return "#" + "".join(f"{max(0, min(255, round(float(v)))):02x}" for v in col[1:4])
+    parts = [float(v) for v in col[1:4]] + ([float(col[4]) * 255] if float(col[4]) < 1 else [])
+    return "#" + "".join(f"{max(0, min(255, round(v))):02x}" for v in parts)
+
+
+def line_style(node: list[Any]) -> list[Any]:
+    """How a shape's line is drawn: [width in mm, "#rrggbb" or "", type]. Width 0 is KiCad's own, -1 no line at all."""
+    edge = child(node, "stroke") or []
+    width, kind = child(edge, "width"), child(edge, "type")
+    wide = float(width[1]) if width and len(width) > 1 else 0.0
+    return [-1 if wide < 0 else rd(wide, 3), color_of(edge), kind[1] if kind and len(kind) > 1 else "default"]
+
+
+def fill_color(node: list[Any]) -> str:
+    """The color that a shape or a table's cell is filled with, "" for none."""
+    fill = child(node, "fill") or []
+    kind = child(fill, "type")
+    if kind is None or len(kind) < 2:
+        return ""
+    if kind[1] == "outline":
+        return line_style(node)[1] or "#0000c2"
+    if kind[1] == "background":
+        return "#ffffc2"
+    return color_of(fill) if kind[1] == "color" else ""
 
 
 def dp_simplify(pts: list[tuple[float, float]], eps: float = 0.12) -> list[tuple[float, float]]:

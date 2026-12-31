@@ -301,6 +301,16 @@ def run_prefab_checks(
                     "Remove unused template boxes before production release.",
                     sheet=sheet["id"],
                 )
+            # kicad-project-template keeps a page for the block diagram and says so until there is one
+            if any("diagram: not drawn yet" in str(t[0]).lower() for t in sheet.get("texts", [])):
+                _add(
+                    "Schematic",
+                    "low",
+                    f"Block diagram not drawn yet on sheet [{sheet['id']}] {sheet['name']}",
+                    f"{sheet['file']} still holds the template's note instead of the diagram.",
+                    "Describe the diagram and draw it with hw/tools/archdiagram.py, or remove the page.",
+                    sheet=sheet["id"],
+                )
 
     # 8. Stale SPICE or Physics study records
     if spice and spice.get("present"):

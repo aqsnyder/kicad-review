@@ -2,12 +2,24 @@
 
 from __future__ import annotations
 
+import base64
 import math
 import re
 from pathlib import Path
 from typing import Any
 
-from .sexpr import child, children, color_of, is_hidden, parse_sexpr, rd, text_style, xform_sch
+from .images import data_uri, picture_size
+from .sexpr import (
+    child,
+    children,
+    fill_color,
+    is_hidden,
+    line_style,
+    parse_sexpr,
+    rd,
+    text_style,
+    xform_sch,
+)
 
 _VAR_RE = re.compile(r"\$\{([^}]+)\}")
 
@@ -193,6 +205,121 @@ def _int_of(node: list[Any], keys: tuple[str, ...]) -> int:
     return 1
 
 
+def _xy(node: list[Any] | None) -> list[int | float]:
+    """The first two numbers of `(at x y)`, `(start x y)`, `(size w h)` and their like."""
+    return [rd(node[1]), rd(node[2])] if node and len(node) > 2 else []
+
+
+def _shapes(tree: list[Any]) -> list[list[Any]]:
+    """What is drawn on a sheet besides its circuit: [shape, line style, fill color].
+
+    A shape is `["P", [x, y, ...]]`, `["B", [x, y, ...]]` (a Bezier curve's four points), `["C", x, y, radius]`
+    or `["A", start x, y, middle x, y, end x, y]`.
+    """
+    found: list[list[Any]] = []
+    for area in (tree, *children(tree, "rule_area")):
+        for node in area[1:]:
+            if not isinstance(node, list) or not node:
+                continue
+            shape: list[Any] = []
+            if node[0] in ("polyline", "bezier"):
+                pts = [v for p in children(child(node, "pts") or [], "xy") for v in _xy(p)]
+                if len(pts) >= 4:
+                    shape = ["B" if node[0] == "bezier" and len(pts) == 8 else "P", pts]
+            elif node[0] == "circle":
+                mid, radius = _xy(child(node, "center")), child(node, "radius")
+                if mid and radius:
+                    shape = ["C", *mid, rd(radius[1])]
+            elif node[0] == "arc":
+                ends = [_xy(child(node, k)) for k in ("start", "mid", "end")]
+                if all(ends):
+                    shape = ["A", *ends[0], *ends[1], *ends[2]]
+            if shape:
+                style = line_style(node)
+                if area is not tree:
+                    # The outline of an area with rules for what lies in it is red in KiCad
+                    style[1] = style[1] or "#dc2626"
+                found.append([shape, style, fill_color(node)])
+    return found
+
+
+def _table_parts(table: list[Any], sheet_vars: dict[str, str]) -> tuple[list[list[Any]], list[list[Any]]]:
+    """A table as text boxes without a border and as the lines between and around them."""
+    cols = _int_of(table, ("column_count",))
+    border, inner = child(table, "border") or [], child(table, "separators") or []
+
+    def _on(node: list[Any], key: str) -> bool:
+        flag = child(node, key)
+        return flag is not None and len(flag) > 1 and flag[1] == "yes"
+
+    def _thin(node: list[Any]) -> list[Any]:
+        width, color, kind = line_style(node)
+        return [width or 0.15, color, kind]
+
+    outer, between = _thin(border), _thin(inner)
+    boxes: list[list[Any]] = []
+    lines: list[list[Any]] = []
+
+    def _line(style: list[Any], *pts: int | float) -> None:
+        if style[0] > 0:
+            lines.append([["P", [rd(p) for p in pts]], style, ""])
+
+    cells = children(child(table, "cells") or [], "table_cell")
+    rows = (len(cells) + cols - 1) // cols
+    edges: list[float] = []
+    for i, cell in enumerate(cells):
+        at, size, span = _xy(child(cell, "at")), _xy(child(cell, "size")), _xy(child(cell, "span")) or [1, 1]
+        # A cell that another one spans over isn't there
+        if not at or not size or 0 in span:
+            continue
+        row, col = divmod(i, cols)
+        x0, y0, x1, y1 = at[0], at[1], at[0] + size[0], at[1] + size[1]
+        edges = [min(edges[0], x0), min(edges[1], y0), max(edges[2], x1), max(edges[3], y1)] if edges else [x0, y0, x1, y1]
+        boxes.append(_text_box(cell, sheet_vars, border=False))
+        # KiCad draws the header's own lines like the border
+        head = row == 0 and _on(border, "header")
+        if col + span[0] < cols and (head or _on(inner, "cols")):
+            _line(outer if head else between, x1, y0, x1, y1)
+        if row + span[1] < rows and (head or _on(inner, "rows")):
+            _line(outer if head else between, x0, y1, x1, y1)
+    if edges and _on(border, "external"):
+        x0, y0, x1, y1 = edges
+        _line(outer, x0, y0, x1, y0, x1, y1, x0, y1, x0, y0)
+    return boxes, lines
+
+
+def _text_box(node: list[Any], sheet_vars: dict[str, str], border: bool = True) -> list[Any]:
+    """[text, x, y, width, height, text style, [border width or -1, its color], margins, fill color]."""
+    style = text_style(node)
+    gaps = child(node, "margins")
+    edge = line_style(node) if border else [-1, ""]
+    return [
+        _expand_vars(node[1], sheet_vars),
+        *_xy(child(node, "at")),
+        *_xy(child(node, "size")),
+        style,
+        edge[:2],
+        [rd(v) for v in gaps[1:5]] if gaps and len(gaps) > 4 else [rd(style[0] * 0.75)] * 4,
+        fill_color(node),
+    ]
+
+
+def _picture(node: list[Any], embed: bool) -> list[Any] | None:
+    """A picture on a sheet: [left, top, width, height, data URI]."""
+    at, data, scale = _xy(child(node, "at")), child(node, "data"), child(node, "scale")
+    if not at or not data:
+        return None
+    try:
+        raw = base64.b64decode("".join(data[1:]))
+    except ValueError:
+        return None
+    size = picture_size(raw)
+    if not size:
+        return None
+    w, h = (v * (float(scale[1]) if scale and len(scale) > 1 else 1.0) for v in size)
+    return [rd(at[0] - w / 2), rd(at[1] - h / 2), rd(w), rd(h), data_uri(raw) if embed else ""]
+
+
 def _trace_sheet_nets(
     wires: list[list[int | float]],
     juncs: list[list[int | float]],
@@ -252,7 +379,7 @@ def _trace_sheet_nets(
 
 
 def parse_schematic_hierarchy(
-    root_sch: Path, text_vars: dict[str, str] | None = None
+    root_sch: Path, text_vars: dict[str, str] | None = None, embed_images: bool = True
 ) -> dict[str, Any]:
     """Parse the root schematic and all hierarchical sub-sheets."""
     base_vars = dict(text_vars or {})
@@ -365,22 +492,8 @@ def parse_schematic_hierarchy(
                     ang = rd(at[3], 0) if len(at) > 3 else 0
                     labels.append([lb[1], rd(at[1]), rd(at[2]), ang, ltype])
 
-        rects: list[list[int | float]] = []
-        for rc in children(tree, "rectangle"):
-            s, e = child(rc, "start"), child(rc, "end")
-            if s and e:
-                rects.append([rd(s[1]), rd(s[2]), rd(e[1]), rd(e[2])])
-
-        polys: list[list[int | float]] = []
-        for pl in children(tree, "polyline"):
-            pts = child(pl, "pts")
-            if pts and len(pts) >= 3:
-                flat: list[int | float] = []
-                for pt in pts[1:]:
-                    if isinstance(pt, list) and pt[0] == "xy":
-                        flat.extend([rd(pt[1]), rd(pt[2])])
-                if len(flat) >= 4:
-                    polys.append(flat)
+        shapes = _shapes(tree)
+        pictures = [p for p in (_picture(im, embed_images) for im in children(tree, "image")) if p]
 
         texts: list[list[Any]] = []
         for tx in children(tree, "text"):
@@ -391,31 +504,15 @@ def parse_schematic_hierarchy(
                     [_expand_vars(tx[1], sheet_vars), rd(at[1]), rd(at[2]), ang, text_style(tx)]
                 )
 
-        tboxes: list[list[Any]] = []
-        for tb_node in children(tree, "text_box"):
-            at = child(tb_node, "at")
-            sz = child(tb_node, "size")
-            if at and sz:
-                style = text_style(tb_node)
-                edge = child(tb_node, "stroke") or []
-                width = child(edge, "width")
-                gaps = child(tb_node, "margins")
-                tboxes.append(
-                    [
-                        _expand_vars(tb_node[1], sheet_vars),
-                        rd(at[1]),
-                        rd(at[2]),
-                        rd(sz[1]),
-                        rd(sz[2]),
-                        style,
-                        # Border: its width (0 is KiCad's own, -1 none) and its colour; then the four margins
-                        [
-                            0 if not width or len(width) < 2 else -1 if float(width[1]) < 0 else rd(width[1]),
-                            color_of(edge),
-                        ],
-                        [rd(v) for v in gaps[1:5]] if gaps and len(gaps) > 4 else [rd(style[0] * 0.75)] * 4,
-                    ]
-                )
+        tboxes = [
+            _text_box(tb_node, sheet_vars)
+            for tb_node in children(tree, "text_box")
+            if child(tb_node, "at") and child(tb_node, "size")
+        ]
+        for table in children(tree, "table"):
+            cells, lines = _table_parts(table, sheet_vars)
+            tboxes += cells
+            shapes += lines
 
         # Child sheet boxes on this page (clickable links!)
         sheet_boxes: list[dict[str, Any]] = []
@@ -458,9 +555,9 @@ def parse_schematic_hierarchy(
             mir = mir_node[1] if mir_node and len(mir_node) > 1 else ""
             dnp_node = child(sy, "dnp")
             in_bom_node = child(sy, "in_bom")
-            dnp = (dnp_node is not None and len(dnp_node) > 1 and dnp_node[1] == "yes") or (
-                in_bom_node is not None and len(in_bom_node) > 1 and in_bom_node[1] == "no"
-            )
+            dnp = dnp_node is not None and len(dnp_node) > 1 and dnp_node[1] == "yes"
+            # A test pad or a mounting hole belongs to the board: nobody buys it, but it isn't left out either
+            no_bom = in_bom_node is not None and len(in_bom_node) > 1 and in_bom_node[1] == "no"
 
             props_map: dict[str, str] = {}
             rp = vp = None
@@ -498,7 +595,7 @@ def parse_schematic_hierarchy(
                         "fp": fp.split(":")[-1] if fp else "",
                         "mpn": mpn,
                         "mfr": mfr,
-                        "dnp": dnp,
+                        "dnp": dnp or no_bom,
                         "sheet": page_idx,
                         "sheet_title": title,
                     }
@@ -528,6 +625,18 @@ def parse_schematic_hierarchy(
                 }
             )
 
+        # A box around parts is the frame of a circuit, any other one belongs to a drawing
+        rects: list[list[Any]] = []
+        for rc in children(tree, "rectangle"):
+            s, e = _xy(child(rc, "start")), _xy(child(rc, "end"))
+            if not s or not e:
+                continue
+            (x0, x1), (y0, y1) = sorted((s[0], e[0])), sorted((s[1], e[1]))
+            if any(x0 < sy["x"] < x1 and y0 < sy["y"] < y1 for sy in syms):
+                rects.append([x0, y0, x1, y1, line_style(rc)[1], fill_color(rc)])
+            else:
+                shapes.append([["P", [x0, y0, x1, y0, x1, y1, x0, y1, x0, y0]], line_style(rc), fill_color(rc)])
+
         wires_net = _trace_sheet_nets(wires_raw, juncs, labels, power_pts)
 
         # Count real non-power electrical symbols so viewer can auto-select main circuit sheet
@@ -548,7 +657,8 @@ def parse_schematic_hierarchy(
                 "nc": no_connects,
                 "labels": labels,
                 "rects": rects,
-                "polys": polys,
+                "shapes": shapes,
+                "pics": pictures,
                 "texts": texts,
                 "tboxes": tboxes,
                 "sboxes": sheet_boxes,
