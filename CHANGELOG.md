@@ -2,6 +2,27 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+Found by running ten boards of one project through 0.1.0 and holding every page against KiCad 10's own drawings.
+
+### Fixed
+- Every command stopped with a `ValueError` at the first slotted hole, `(drill oval 0.6 1.7)`. Slots are now read by both sides and drawn as slots.
+- **Board outline:** a file that holds several boards showed one of them. Cut-outs, outlines drawn inside a footprint, circles, polygons and KiCad 10's rounded rectangles are read too, all of them have walls in 3D, and an arc that bulges beyond its end points counts for the board's size.
+- **Silkscreen:** texts and references are drawn in their real size, on the right side of their anchor point. References that stand on a Fab layer are no longer shown as printed, and count as hidden in the check.
+- A part on the back took over the silkscreen drawing of the first part of the same name on the front, unmirrored.
+- A pad without an angle in the file stands at 0 on the board, not at its part's angle.
+- **Schematic:** a symbol with several units or body styles was drawn with all of them on top of each other. Each unit now shows its own pins and KiCad's letter (`U1H`). Hidden pins, pin names and pin numbers stay hidden.
+- Sheets have the page numbers that KiCad prints on them, instead of their order in the file.
+- Texts, text boxes, references, values, pin names and net labels keep their size, angle, alignment, color and border. A label at 180 degrees runs to the left, a capacitor's value stands beside it and not across it.
+- `${REVISION}` in a title block that says `${REVISION}`, and `${CURRENT_DATE}`, are filled in.
+- **Flow:** nets are sorted by whole words, so that `PWR_EN`, `VBAT_SENSE` and `SWCLK` are signals.
+- **3D:** contacts that belong to the board (edge fingers, test pads: left out of the BOM and without a model) are flat instead of a connector's body. Models of KiCad's own library are found where KiCad is installed or where `KICAD10_3DMODEL_DIR` points.
+- Studies without a limit say "no limit set" instead of "≤ ?".
+
+### Changed
+- `build` puts a net's tracks in order in a fraction of the time: 12 s instead of 22 s for a 12-layer board with 270 parts.
+
 ## [0.1.0] - 2026-12-28
 
 ### Added
