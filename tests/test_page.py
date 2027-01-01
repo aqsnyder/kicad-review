@@ -173,6 +173,13 @@ def test_a_page_whose_notes_were_taken_over_is_written_anew(data, tmp_path):
     assert page.write(data, tmp_path / "tiny_review.html")
 
 
+@pytest.mark.parametrize("seen", [5, [1], None, [["x"]]])
+def test_an_odd_page_in_the_place_of_the_new_one_is_written_over(data, tmp_path, seen):
+    old = {**data, "notes": {**data["notes"], "now": [], "seen": seen}}
+    (tmp_path / "tiny_review.html").write_text(page.html(old), encoding="utf-8")
+    assert page.write(data, tmp_path / "tiny_review.html")
+
+
 def test_codes_for_a_terminal_and_halves_of_letters_are_not_in_the_page(data):
     """They can turn the tool's own words round, and one half of a letter cannot be written at all."""
     read = read_page(page.html({**data, "name": "a\x1b\x7f\u202e\ud800b \\u001b", "sheets": ["\b\ud800\t<"]}))

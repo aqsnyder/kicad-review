@@ -52,6 +52,19 @@ def test_a_board_never_gets_the_sheets_of_the_board_beside_it(tmp_path):
     assert names(project.find(tmp_path / "a.kicad_pcb")) == [None, "a.kicad_pcb", None, None]
 
 
+def test_a_name_in_other_letters_means_the_file_as_it_is_called(tmp_path):
+    """Windows and macOS find it. Else its record would be out of date for who names the folder."""
+    files(tmp_path, "Board.kicad_pcb")
+    if not (tmp_path / "bOARD.kicad_pcb").exists():
+        pytest.skip("for this disk that is another name")
+    assert project.find(tmp_path / "bOARD.kicad_pcb").name == project.find(tmp_path).name == "Board"
+
+
+def test_the_home_folder_of_nobody_does_not_exist():
+    with pytest.raises(ReviewError, match="nobody-here does not exist$"):
+        project.find("~nobody-here")
+
+
 def test_a_folder_with_two_boards_is_refused_with_their_names(tmp_path):
     files(tmp_path, "a.kicad_pcb", "b.kicad_pro", "b.kicad_pcb")
     with pytest.raises(ReviewError, match=r"holds 2 boards or projects.*a\.kicad_pcb, b\.kicad_pro"):

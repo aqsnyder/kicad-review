@@ -922,7 +922,7 @@ class _Reader:
         try:
             return Path(os.path.relpath(path, self.root.parent)).as_posix()
         except ValueError:                              # another drive of Windows
-            return path.name
+            return path.as_posix()
 
     def _sums(self):
         """One checksum over all sheet files, as kicad-spice makes it, for each kind of line ends. It takes the files in

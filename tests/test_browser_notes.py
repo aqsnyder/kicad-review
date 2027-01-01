@@ -1,5 +1,6 @@
 """Notes and sign-offs in a real browser: nothing that somebody has written may be lost, doubled or put under another name,
 whatever happens to the page, the notes file and the browser meanwhile."""
+import datetime
 import json
 import random
 import re
@@ -180,9 +181,8 @@ def test_two_windows_of_a_page_always_show_the_same_notes(leave, tmp_path):
 
 def test_a_window_that_missed_what_the_other_one_wrote_does_not_overwrite_it(leave, tmp_path):
     one = leave(built(tmp_path))
-    store = one.evaluate("""() => { const k = Object.keys(localStorage).find(k => k.includes("notes")) || ""; return k; }""")
     write(one, "Mine")
-    store = store or one.evaluate("Object.keys(localStorage).find(k => k.includes('notes:'))")
+    store = one.evaluate("Object.keys(localStorage).find(k => k.startsWith('kicad-review:notes:'))")
     # what another window writes, without the message about it, as in a window that sleeps
     one.evaluate("""key => { const r = JSON.parse(localStorage.getItem(key)); r.stamp = "another";
         r.now.push(["note N-other", {id: "N-other", title: "Theirs", severity: "low", status: "open"}]);
@@ -241,6 +241,15 @@ def test_the_page_asks_before_it_is_left_with_something_that_is_in_no_file(show,
     save(p, tmp_path / "downloads")
     again(p)
     assert asked == ["beforeunload"]
+    p.evaluate("window.kicadReview.selectPart(0)")
+    p.click("#about >> text=Add note")
+    again(p)
+    assert asked == ["beforeunload"]                                            # nobody has typed anything yet
+    p.evaluate("window.kicadReview.selectPart(0)")
+    p.click("#about >> text=Add note")
+    p.keyboard.type("Half an hour of work")
+    again(p)
+    assert asked == ["beforeunload"] * 2
 
 
 def test_a_page_that_was_built_with_the_saved_file_has_nothing_to_tell(leave, tmp_path):
@@ -520,7 +529,7 @@ date = 2026-11-02
 def test_what_a_colleague_needs_for_a_release_is_taken_over(show, tmp_path):
     p = show(built(tmp_path, notes=None, findings=[f for f in review().findings if f.source != "note"]))
     (tmp_path / "bob.toml").write_text('[check]\nneed = ["drc", "erc", "spice"]\n', encoding="utf-8")
-    load(p, tmp_path / "bob.toml")
+    assert "1 change taken from bob.toml. A release needs drc, erc, spice now." in load(p, tmp_path / "bob.toml")
     assert notes.load(save(p, tmp_path)).need == ["drc", "erc", "spice"]
 
 
@@ -532,9 +541,13 @@ BASE = '[[note]]\ntitle = "a"\nseverity = "high"\n'
     ('[[note]]\ntitle = "a"\n', "note 1 (“a”) has no severity"), ('[[note]]\nseverity = "low"\n', "note 1 has no title"),
     (BASE + 'parts = "R1"\n', "parts must be a list of texts"), (BASE + "x = 3\n", "only one of x and y"),
     (BASE + 'id = "A"\n' + BASE + 'id = "A"\n', "two notes have the id A"), ("[[notes]]\n", "notes is not known"),
+    (BASE + 'id = "A\\u0001"\n' + BASE + 'id = "A\\u0002"\n', "two notes have the id A\ufffd"),
+    (BASE + f'id = "{CLEARANCE}"\n', f"a note cannot have the id of a finding ({CLEARANCE})"),       # the page shows one
+    (BASE.replace('"a"', '"\\u200b"'), "note 1 (“\u200b”) has no title"),                            # of the two
     (BASE + 'constructor = "x"\n', "constructor is not known"), (BASE + 'status = "accepted"\n', "use open or fixed"),
     ('[[decision]]\ndecision = "accept"\nreason = "x"\nby = "y"\n', "decision 1 names no findings"),
     ('[[decision]]\nfindings = ["a"]\ndecision = "accept"\nreason = "x"\n', "without a reason or without a name"),
+    ('[[decision]]\nfindings = ["a"]\ndecision = "accept"\nreason = "x"\nby = "\\u2060"\n', "without a reason or without"),
     ('[[decision]]\nfindings = ["a", "a"]\ndecision = "fix"\n', "a is decided more than once"),
     ('[[decision]]\nfindings = "DRC-a-1"\ndecision = "fix"\n', "findings must be a list of ids"),
     ('[[finding]]\ntitle = "a"\n', "it is a file of kicad-review 0.1"), ("format = 2\n", "format 2 is not known"),
@@ -774,11 +787,14 @@ def test_a_browser_that_keeps_nothing_says_so(show, file):
     assert "Save the notes file before you close the page" in p.inner_text("#toast") and "Kept nowhere" in titles(p)
 
 
-def test_what_the_browser_kept_and_nobody_understands_does_no_harm(show, file):
+@pytest.mark.parametrize("odd", [{"now": 5, "ids": 5}, {"aside": 5, "ids": [5]}, {"aside": [None]}, {"before": 5},
+                                 {"undone": [{"ids": [5]}]}])
+def test_what_the_browser_kept_and_nobody_understands_does_no_harm(show, file, odd):
+    """Every page that is opened from the disk can write there."""
     p = show(file)
     write(p, "x")
-    p.evaluate("""Object.keys(localStorage).filter(k => k.includes("notes:"))
-                  .forEach(k => localStorage.setItem(k, '{"now": 5}'))""")
+    p.evaluate("""odd => Object.keys(localStorage).filter(k => /:(notes|last):/.test(k)).forEach(k =>
+        localStorage.setItem(k, JSON.stringify({...JSON.parse(localStorage.getItem(k)), ...odd})))""", odd)
     p.on("dialog", lambda d: d.accept())
     again(p)
     assert titles(p) == [FIRST]
@@ -788,7 +804,7 @@ def test_what_a_page_of_an_earlier_day_kept_is_taken_over_although_something_is_
     p = leave(built(tmp_path))
     write(p, "Kept")
     for anew in False, True:
-        p.evaluate("""() => { const k = Object.keys(localStorage).find(k => k.includes("notes:"));
+        p.evaluate("""() => { const k = Object.keys(localStorage).find(k => k.startsWith("kicad-review:notes:"));
             const {stamp, newest, came, now, seen} = JSON.parse(localStorage.getItem(k));
             localStorage.setItem(k, JSON.stringify({stamp, newest, came, now, seen})); }""")
         if anew:
@@ -864,11 +880,67 @@ def test_what_somebody_must_say_to_sign_off(leave, tmp_path):
     p = leave(built(tmp_path))
     accept(p, CLEARANCE, " ")
     assert p.inner_text("#toast") == "A reason and a name are needed."
-    do(p, ("reason", "\u202aC:\\data.csv "), "dialog footer .main")
+    do(p, ("reason", "\u202aC:\\data.csv "), ("by", "\u200b"), "dialog footer .main")
+    assert p.is_visible("dialog")
+    do(p, ("by", "Grace"), "dialog footer .main")
     assert state(p, CLEARANCE) == ("accepted", "C:\\data.csv", "Grace")
     choose(p, OTHER)
     do(p, "#about >> text=To be fixed", "dialog footer .main")
     assert p.inner_text("#about .said").startswith("To be fixed by Grace on 20")
+
+
+def test_a_wrong_name_after_a_wrong_name_is_told_too(leave, tmp_path):
+    p = leave(built(tmp_path))
+    p.evaluate("window.kicadReview.selectPart(0)")
+    do(p, "#about >> text=Add note", ("title", "x"), ("parts", "U99"), "dialog >> text=Add the note", ("parts", "U98"),
+       "dialog >> text=Add the note")
+    assert "Not in this design: U98" in p.inner_text("#toast")
+    p.click("dialog >> text=Add the note")
+    assert "x" in titles(p)
+
+
+def test_a_note_is_dated_when_its_author_has_written_it(leave, tmp_path):
+    p = leave(built(tmp_path))
+    for by, when in ("Ada", "2026-12-31"), ("Bob", str(datetime.date.today())):
+        change(p, NOTE, text=f"By {by}", author=by)
+        assert f"Written by {by} on {when}" in p.inner_text("#about")
+
+
+def test_what_kicad_excludes_is_accepted_whatever_was_accepted_before(leave, tmp_path):
+    """In the page as in the check. Ada has accepted it for a number that is another one now."""
+    f = next(f for f in review().findings if f.id == CLEARANCE)
+    f.status = "accepted"
+    f.decision = {"decision": "accept", "reason": "Agreed", "by": "excluded in KiCad", "date": "", "said": ""}
+    old = {"decision": "accept", "reason": "Fine", "by": "Ada", "findings": {CLEARANCE: "0.99 mm"}}
+    said, = findings.apply([f], [old])
+    assert f.decision["reason"] == "Agreed" and "open again" not in said
+    p = leave(built(tmp_path, notes=notes.Notes("sample.review.toml", decisions=[old]), findings=[f]))
+    assert state(p, CLEARANCE) == ("accepted", "Agreed", "excluded in KiCad")
+    choose(p, CLEARANCE)
+    p.click("#about >> text=Open again")
+    assert "Open it again there" in p.inner_text("#toast") and "Ada" not in p.inner_text("#about .said")
+
+
+def test_a_sign_off_counts_whatever_the_file_says_about_a_deleted_note_of_this_name(show, tmp_path):
+    (tmp_path / "x.toml").write_text(f'[[decision]]\nfindings = ["{CLEARANCE}"]\ndecision = "accept"\nreason = "Fine"\n'
+                                     f'by = "Ada"\n[versions]\nseen = ["note {CLEARANCE} -00112345678"]\n', encoding="utf-8")
+    p = show(built(tmp_path, tmp_path / "x.toml"))
+    assert notes.load(save(p, tmp_path)).decisions[0]["by"] == "Ada"
+
+
+def test_a_sign_off_holds_for_a_net_with_a_sign_that_nobody_sees(tiny, show, tmp_path):
+    """Such a sign comes along when a name is copied from a window of Windows. The page writes another one in its place."""
+    for name, old in (("tiny.kicad_pcb", '"/VIN"'), ("tiny.kicad_sch", '(label "VIN"')):
+        text = (tiny / name).read_text(encoding="utf-8").replace(old, old.replace("VIN", "V\u202aIN"))
+        i = text.find('"Tiny:LED_0603"') if name == "tiny.kicad_pcb" else 0
+        (tiny / name).write_text(text[:i] + text[i:].replace('(net 1 "GND")', '(net 2 "/V\u202aIN")', 1), encoding="utf-8")
+    check = ["check", "--no-kicad", "--need", "nothing", "--no-record", str(tiny)]
+    assert cli.main(check) == 1 and cli.main(["build", "--no-kicad", str(tiny)]) == 0
+    p = show(tiny / "tiny_review.html")
+    for name in p.evaluate("window.kicadReview.findings.filter(f => f.severity === 'high').map(f => f.id)"):
+        accept(p, name)
+    save(p, tmp_path).replace(tiny / "tiny.review.toml")
+    assert cli.main(check) == 0
 
 
 def test_what_a_hand_did_not_write_is_not_shown(leave, tmp_path):
@@ -891,11 +963,13 @@ def test_what_the_windows_about_the_notes_say(leave, tmp_path):
         text = window(p)
         p.click("dialog footer >> text=Close")
         return text
-    change(p, "Fuse 1", title="Which fuse?", text="2 A")
     accept(p, CLEARANCE)
     accept(p, OTHER)
+    assert "can still be read" not in saving()
+    change(p, "Fuse 1", title="Which fuse?", text="2 A")
     load(p, bob)
-    assert "with 1 note and 2 decisions. 4 changes not saved yet." in saving()
+    assert "with 1 note and 2 decisions. 4 changes not saved yet." in (text := saving())
+    assert "What was changed or deleted here can still be read in it." in text
     bob.write_text('[check]\nneed = ["drc", "erc"]\n[[note]]\nid = "Fuse 1"\ntitle = "Which fuse?"\nseverity = "low"\n'
                    'text = "3 A"\n[versions]\nseen = []\n', encoding="utf-8")
     assert "another version of 2 notes or decisions" in load(p, bob)

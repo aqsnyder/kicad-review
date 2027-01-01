@@ -7,10 +7,11 @@ const isLacking = ([, state, , needed]) => needed && state !== "done";
 
 function verdictState() { return allFindings().some(blocks) ? "fail" : D.checked.some(isLacking) ? "warn" : "ok"; }
 
+// The notes file can say that a check is not needed. If it was not done the words say so, as those of the command line do.
 function verdictWords() {
-  const n = allFindings().filter(blocks).length;
-  return {fail: `${plural(n, "finding")} ${n === 1 ? "blocks" : "block"} the release`,
-    warn: "Not everything was checked", ok: "Nothing blocks the release"}[verdictState()];
+  const n = allFindings().filter(blocks).length, all = D.checked.every(([, state]) => ["done", "skipped"].includes(state));
+  return {fail: `${plural(n, "finding")} ${n === 1 ? "blocks" : "block"} the release`, warn: "Not everything was checked",
+    ok: all ? "Nothing blocks the release" : "Nothing that was checked blocks the release"}[verdictState()];
 }
 
 // The answer of the command line says it too: nothing blocks, because somebody has signed it off.

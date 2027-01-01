@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -443,15 +444,13 @@ def test_a_finding_of_KiCad_is_not_gone_because_KiCad_was_not_asked(check, tiny)
     assert "not among the findings" not in check("--need", "nothing", reports=False)[1]
 
 
-def test_a_note_with_the_id_of_a_finding_is_another_thing(check, tiny):
-    """A decision is then about the finding, and the note stays open."""
-    (tiny / "tiny.review.toml").write_text(
-        '[[note]]\nid = "DRC-off-clearance"\ntitle = "Why is it off?"\nseverity = "high"\n[[decision]]\n'
-        'findings = ["DRC-off-clearance"]\ndecision = "accept"\nreason = "fine"\nby = "Ada"\n', encoding="utf-8")
+def test_a_note_with_the_id_of_a_finding_is_refused(check, tiny):
+    """The page cannot tell the two apart: it shows the note in the place of the finding."""
+    (tiny / "tiny.review.toml").write_text('[[note]]\nid = "DRC-off-clearance"\ntitle = "Why off?"\nseverity = "high"\n',
+                                           encoding="utf-8")
     write(tiny, ignored_checks=[{"key": "clearance", "description": "Clearance violation"}])
-    code, out, _ = check("--drc", tiny / "drc.json", "--erc", tiny / "erc.json", "--json", reports=False)
-    some = {f["id"]: (f["source"], f["status"]) for f in json.loads(out)["findings"]}
-    assert code == 1 and some == {"DRC-off-clearance": ("drc", "accepted"), "DRC-off-clearance-2": ("note", "open")}
+    refused(check("--drc", tiny / "drc.json", "--erc", tiny / "erc.json", reports=False),
+            "the id of a finding (DRC-off-clearance)")
 
 
 def test_a_decision_without_a_name_or_a_reason_is_none(check, tiny):
@@ -531,6 +530,25 @@ def words(text):
     """The words of the command that stands in a text, as the shell takes it apart."""
     command = re.search("`(kicad-review .+?)`", text)[1]
     return shlex.split(command)[1:] if os.name != "nt" else [w.strip('"') for w in shlex.split(command, posix=False)][1:]
+
+
+def test_a_command_can_be_typed_again_in_windows(monkeypatch):
+    """There a command ends at an & that stands outside quotation marks."""
+    monkeypatch.setattr(cli.os, "name", "nt")
+    for board, typed in (r"D:\R&D\board", r'"D:\R&D\board"'), (r"D:\a b", r'"D:\a b"'), (r"D:\a_b-1", r"D:\a_b-1"):
+        assert cli._command("check", SimpleNamespace(board=board, variant=""), ("variant",)) == f"kicad-review check {typed}"
+
+
+def test_half_a_letter_in_a_report_is_no_reason_to_stop(check, tiny):
+    code, out, err = check(drc=[violation("odd\ud800", "error", "Odd", (uuid(tiny, '"Tiny:R_0603"'), "Footprint R1"))])
+    assert code == 1 and "1 finding blocks" in out and not err
+
+
+def test_a_note_brings_no_picture_and_no_link_into_the_report(check, tiny):
+    (tiny / "tiny.review.toml").write_text('[[note]]\ntitle = "![x] Read [the report][x]"\nseverity = "high"\n'
+                                           'text = "[x]: https://example.com/x.png"\n', encoding="utf-8")
+    check()
+    assert "[x]\\: https" in (text := (tiny / "tiny.review" / "report.md").read_text(encoding="utf-8")) and "]: " not in text
 
 
 def test_the_answer_comes_again_at_the_end_with_the_next_step(check, tiny, monkeypatch, capsys):

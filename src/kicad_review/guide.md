@@ -9,7 +9,7 @@ For a person or an agent working on a KiCad design. `kicad-review guide` prints 
    filled: press B in the board editor before you save.
 2. **See what is there.** `kicad-review status BOARD` says, without running anything, whether the last answer passed and
    whether the design has changed since. `kicad-review inspect BOARD` tells what the design is made of.
-3. **Bring the studies up to date**, if the project has any: `kicad-physics status BOARD.kicad_pcb` and
+3. **Bring the studies up to date**, if the project has any: `kicad-physics status <board>.kicad_pcb` and
    `kicad-spice status ROOT.kicad_sch` say which ones are not. A study that is out of date blocks the release.
 4. **Ask.** `kicad-review check BOARD --no-record` runs KiCad's rule checks and gives the answer without writing
    anything. Exit code 0: nothing blocks. 1: something blocks. 2: something that is needed was not checked. A run that
@@ -17,10 +17,11 @@ For a person or an agent working on a KiCad design. `kicad-review guide` prints 
 5. **Look.** `kicad-review build BOARD --open` makes the page. Go through the findings one by one (J and K step through
    them): change the design, or sign the finding off.
 6. **Write notes** about what no tool can find, in the page or in the notes file.
-7. **Record it.** `kicad-review check BOARD` writes `BOARD.review/`. Commit it with the design and the notes file, so
+7. **Record it.** `kicad-review check BOARD` writes `<board>.review/`. Commit it with the design and the notes file, so
    that the record's checksums match the files beside it.
 
-BOARD is the project's folder, its `.kicad_pro`, its `.kicad_pcb` or its root `.kicad_sch`.
+BOARD is the project's folder, its `.kicad_pro`, its `.kicad_pcb` or its root `.kicad_sch`. In the name of a file,
+`<board>` is the name of the board without its ending, as in `hw/tag-board/tag-board.review.toml`.
 
 ## What blocks a release
 
@@ -37,11 +38,11 @@ BOARD is the project's folder, its `.kicad_pro`, its `.kicad_pcb` or its root `.
 | A study whose record is of a newer form than this version of kicad-review knows | Something in it may be missing here. Use a newer kicad-review, or sign it off. |
 | A note of severity high that is open | Somebody wrote that it must be seen to. |
 
-Warnings are of severity medium: they are listed, they do not block. A decision "fix" keeps a finding in the way until
-it is gone. The report names it with its reason, also where the finding does not block. An answer needs KiCad's design
-and electrical rules (`drc,erc`). `--need drc,erc,physics,spice` also asks for the studies, and `need` in the notes file
-says it for the project. The self-test of kicad-physics alone is not enough for `physics`: it only says that the board can
-be read.
+Warnings are of severity medium: they are listed, they do not block. A decision "fix" says that a finding will be
+repaired: one that blocks goes on blocking until it is gone, and one that does not block still does not. The report
+names both with the reason. An answer needs KiCad's design and electrical rules (`drc,erc`). `--need
+drc,erc,physics,spice` also asks for the studies, and `need` in the notes file says it for the project. The self-test of
+kicad-physics alone is not enough for `physics`: it only says that the board can be read.
 
 ## What this tool checks itself
 
@@ -125,7 +126,7 @@ read.
 
 ## The notes file
 
-`BOARD.review.toml` lies beside the board. The page writes it (**Save**), and it can be written by hand:
+`<board>.review.toml` lies beside the board. The page writes it (**Save**), and it can be written by hand:
 
 ```toml
 format = 1
@@ -154,7 +155,7 @@ y = 65.82
 side = "front"                    # or on a sheet: sheet = "/CH2/"
 
 [[decision]]
-decision = "accept"               # accept: it may stay. fix: it will be repaired, and blocks until then
+decision = "accept"               # accept: it may stay. fix: it will be repaired. What blocks still blocks until then
 reason = "The antenna needs it, the board house agreed"
 by = "Ada"
 date = 2026-12-31
@@ -181,8 +182,10 @@ what is not in there yet. Of two versions of a note or a decision the newer one 
 again does not come back with an older file. If two people have changed the same one, neither knowing of the other, the
 page keeps both until somebody chooses (**Save**, "changed in two places"). Until then it uses what the notes file beside
 the board says. If the file of a colleague is loaded into the page, it goes on using its own version, and it deletes
-nothing without asking. If several pages of a board are open in one browser, all of them show the notes of the one that
-was built last. A page whose own notes file says more tells you so.
+nothing without asking. If several pages of a board are open in one browser, what you write in one is in all of them.
+But save in the one that was built last: an older one can still lack what is new in the notes file of that page. A page
+whose own notes file says more than what it shows tells you so. (Firefox is reported to keep what is written for each file
+on its own. There a page under another name does not know of it, but one that is built anew under the same name does.)
 
 The file that you save takes the place of the one beside the board. If somebody has changed that one since the page was
 built, as after a `git pull`, build the page again before you save, or your file lacks what they have written. The page
@@ -192,11 +195,13 @@ To tell which version is newer, the page ends the file with a table `[versions]`
 version that the notes and decisions ever had. Leave it as it is when you change something in the file by hand. Without
 it the file is right too, but the page asks more often, and it can take an older file for a newer one.
 
-**If two branches have both changed the notes file, let the page join them, not git.** git knows lines and no notes: it can
-put a sign-off under the name of somebody else, and that is no conflict for it. With the line `*.review.toml -merge` in the
-file `.gitattributes` it stops at every such merge. Then `git checkout --theirs BOARD.review.toml` writes the file of the
-other side: rename it to `theirs.toml`. `git checkout --ours BOARD.review.toml` brings back yours. Build the page, load
-`theirs.toml` with **Save**, save the notes file, put it beside the board and commit it.
+**If two branches have both changed the notes file, let the page join them, not git.** git knows lines and no notes: it
+can put a sign-off under the name of somebody else, and that is no conflict for it. With the line `*.review.toml -merge`
+in the file `.gitattributes` it stops at every such merge. Then `git checkout --theirs <board>.review.toml` writes the
+file of the other side: rename it to `theirs.toml`. `git checkout --ours <board>.review.toml` brings back yours. Build
+the page, load `theirs.toml` with **Save**, save the notes file and put it beside the board. The merge has mixed the two
+records as well, so let `kicad-review check BOARD` write them anew. Then `git add` the notes file and the record, and
+commit.
 
 **An agent writes notes, a person signs off.** Write a `[[note]]` for what you found, with your name in `author`. Don't
 write an "accept" on your own: put the finding and your reason in front of the person who answers for the design.
@@ -219,7 +224,7 @@ Nothing is fetched from the network, so the clone must hold the older version. I
 
 ## The record
 
-`check` writes two files into `BOARD.review/`:
+`check` writes two files into `<board>.review/`:
 
 - `summary.json`: the checksums of every file that went into the answer (board, sheets, project settings, custom rules,
   notes, settings and records of the studies, their SPICE models, given reports), what was asked for, what was checked
@@ -228,18 +233,19 @@ Nothing is fetched from the network, so the clone must hold the older version. I
   was not checked and why, who has signed off what, when and for which reason (each finding that would block in a row of
   its own), the open notes in full, and the other findings kind by kind
 
-A design variant has an answer of its own: `check BOARD --variant Lite` writes `BOARD_Lite.review/`, and
+A design variant has an answer of its own: `check BOARD --variant Lite` writes `<board>_Lite.review/`, and
 `status BOARD --variant Lite` reads it. The notes file is for all of them. Some checks are always about the default
 variant, and the answer says so: the electrical rules, the design rules with KiCad 10 (KiCad 11 checks them for the
 variant, if the board file knows it), and the studies of kicad-physics and kicad-spice.
 
 `kicad-review status BOARD` compares the checksums with the files as they are now. It passes (exit code 0, else 1) only
-if the record passed, nothing has changed since, and the check was asked for all that the notes file asks for now (else
-it says "NOT CHECKED: physics was not asked for"). The project's own notes file always counts, also after a check with
-`--notes` of another one, and the record of one design variant says nothing about the others. Other line ends are no
-change, because git makes them on the way between Windows and other systems. (The `status` of kicad-physics and
-kicad-spice calls such a study out of date.) A given report is not read again: what it said is in the record. `status`
-needs no KiCad, so it can guard a release on any computer.
+if the record passed, nothing has changed since, and the check was asked for all that the notes file asks for now, or
+for `drc,erc` if the file does not say (else it says "NOT CHECKED: physics was not asked for"). The project's own notes
+file always counts, also after a check with `--notes` of another one. That one must lie beside the board, or `status`
+does not find it. The record of one design variant says nothing about the others. Other line ends are no change, because
+git makes them on the way between Windows and other systems. (The `status` of kicad-physics and kicad-spice calls such a
+study out of date.) A given report is not read again: what it said is in the record. `status` needs no KiCad, so it can
+guard a release on any computer.
 
 ## When something is refused
 
@@ -247,7 +253,7 @@ One line says what is wrong. The usual ones:
 
 | Message | What to do |
 |---|---|
-| `there is no KiCad to run it` | Install KiCad, name its `kicad-cli` with `--kicad-cli` or the setting `KICAD_CLI`, or give reports with `--drc` and `--erc`. |
+| `there is no KiCad to run it` | Install KiCad, name its `kicad-cli` with `--kicad-cli` or the environment variable `KICAD_CLI`, or give reports with `--drc` and `--erc`. |
 | `there is no schematic` | The board and the root sheet must have the same name. For a board that never had a schematic: `need = ["drc"]` below `[check]` in the notes file, or `--need drc` for this once. |
 | `boards or projects, name the one to review` | Give the project file of the one you mean instead of the folder. |
 | `the DRC report is of …, not of …` | The report was made from another board. Make it again, or let the tool make it. |
@@ -265,5 +271,5 @@ One line says what is wrong. The usual ones:
 | `Git LFS keeps it elsewhere` | Run `git lfs pull`. For `--since`, check that version out into another folder and name the folder. |
 | `it lies on another computer than the project` | A sheet or a SPICE model is named by `\\server\…`. Copy it into the project, or name it by a drive letter. |
 | `is not in UTF-8` | An old archive has spoilt the name of the file or folder, and KiCad cannot open it either. Rename it. |
-| `was stopped after … seconds` | KiCad needs longer for a very large board. Put the seconds it may take into the setting `KICAD_REVIEW_TIMEOUT`. |
+| `was stopped after … seconds` | KiCad needs longer for a very large board. Put the seconds it may take into the environment variable `KICAD_REVIEW_TIMEOUT`, as in `KICAD_REVIEW_TIMEOUT=3600 kicad-review check BOARD`. |
 | `KiCad has skipped rules in … because of a mistake in it` | KiCad 9 and 10 say nothing about a mistake in the project's custom rules (a wrong word, a bracket too many, a missing `(version 1)`) and leave rules out. Board Setup > Custom Rules, "Check Rule Syntax" shows where it is. This tool finds every such mistake with KiCad 10. With KiCad 9 it does not find a misspelt property in the condition of a rule: that rule then finds nothing. |

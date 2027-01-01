@@ -379,6 +379,80 @@ def test_the_sign_off_of_a_note_goes_with_the_note(leave, tmp_path, first):  # n
     assert badge(ada) == "" and "change" not in toast(ada) and "two places" not in window_of_saving(ada)
 
 
+def test_the_sign_off_of_a_deleted_note_is_still_there_after_the_next_build(leave, tmp_path):  # noqa: F811
+    path = built(tmp_path)
+    ada, cleo = leave(path), leave(path)
+    delete(ada, NOTE)
+    change(cleo, NOTE, text="2 A")
+    accept(cleo, NOTE, "We live with it", "Cleo")
+    load(ada, send(cleo, tmp_path, "cleo"))
+    assert badge(ada) == "1"
+    ada.click("#saving")
+    copied = download(ada, lambda: ada.click("text=Save this page with the notes"), tmp_path / "copy")
+    notes_file = save(ada, tmp_path / "ada")
+    built(copied.parent, notes_file, copied.name)                               # it has nothing that is not in the file
+    built(tmp_path, notes_file)
+    again(ada)
+    assert badge(ada) == "" and toast(ada) == "1 note or decision changed in two places.\nLook"
+    do(ada, "#toast >> text=Look", "dialog >> text=Use this one instead", "dialog[open] >> text=Throw the others away")
+    assert state(ada, NOTE) == ("accepted", "We live with it", "Cleo")
+
+
+def test_who_deletes_a_note_that_is_signed_off_asks_one_question(leave, tmp_path):  # noqa: F811
+    path = built(tmp_path)
+    ada, bob = leave(path), leave(path)
+    accept(ada, NOTE, "We live with it", "Ada")
+    load(bob, send(ada, tmp_path, "ada"))
+    delete(bob, NOTE)
+    assert "another version of 1 note or decision." in load(ada, send(bob, tmp_path, "bob"))
+    ada.click("#toast >> text=Look")
+    assert "The note is deleted" in window(ada) and "Nothing is decided" not in window(ada)
+    ada.click("dialog >> text=Throw the others away")
+    assert state(ada, NOTE) == ("accepted", "We live with it", "Ada")
+
+
+def test_a_note_that_was_signed_off_stays_if_its_file_is_undone(leave, tmp_path):  # noqa: F811
+    path = built(tmp_path)
+    ada, bob = leave(path), leave(path)
+    name = write(bob, "By Bob", "Bob")
+    write(bob, "Another one", "Bob")
+    load(ada, send(bob, tmp_path, "bob"))
+    accept(ada, name, "Fine", "Ada")
+    ada.click("#toast >> text=Undo")
+    assert state(ada, name) == ("accepted", "Fine", "Ada") and "Another one" not in titles(ada)
+
+
+def test_a_question_says_if_an_acceptance_does_not_count_any_more(leave, tmp_path):  # noqa: F811
+    path = built(tmp_path)
+    ada, bob = leave(path), leave(path)
+    accept(ada, NOTE, "Wide enough", "Ada")
+    change(bob, NOTE, title="0.05 mm")
+    accept(bob, NOTE, "The board house can do it", "Bob")
+    built(tmp_path, save(bob, tmp_path / "bob"))
+    again(ada)
+    ada.click("#toast >> text=Look")
+    used, other = ada.locator("dialog dd").all_inner_texts()
+    assert used.endswith("The board house can do it")
+    assert "Wide enough (about “Move R1" in other and other.endswith("so it does not count now)")
+
+
+def test_a_question_about_what_is_gone_says_what_it_was(leave, tmp_path):  # noqa: F811
+    path = built(tmp_path)
+    ada, bob = leave(path, viewport={"width": 380, "height": 700}), leave(path)
+    delete(ada, NOTE)
+    change(bob, NOTE, title="Turn R1 round")
+    load(ada, send(bob, tmp_path, "motor-controller-rev-b.review (1)"))
+    by_hand = tmp_path / "need.toml"
+    for need in '["drc"]', "[]":
+        by_hand.write_text(f"[check]\nneed = {need}\n[versions]\nseen = []\n", encoding="utf-8")
+        load(ada, by_hand)
+    ada.click("#toast >> text=Look")
+    assert ada.locator("dialog h3").all_inner_texts() == ["[check] need", "Turn R1 round"]
+    assert ada.locator("dialog dd").all_inner_texts()[:2] == ["drc", "Nothing"]
+    assert "does that for all 2" in window(ada)
+    assert ada.locator("dialog dd").last.bounding_box()["width"] > 200          # so that it can be read on a small screen
+
+
 def test_nobody_is_asked_about_the_sign_off_of_a_deleted_note(leave, tmp_path):  # noqa: F811
     """But it is still there if somebody takes the note back."""
     path = built(tmp_path)
@@ -579,7 +653,7 @@ def test_a_conflict_in_git_is_solved_as_the_guide_says(leave, tmp_path):  # noqa
     """Two people have each saved their notes, on branches of their own."""
     file, page = tmp_path / "hw" / "sample.review.toml", built(tmp_path)
     guide = resources.files("kicad_review").joinpath("guide.md").read_text(encoding="utf-8")
-    theirs, ours = re.findall(r"`git (checkout --\w+) BOARD\.review\.toml`", guide)
+    theirs, ours = re.findall(r"`git (checkout --\w+) <board>\.review\.toml`", guide)
     (tmp_path / ".gitattributes").write_text(re.search(r"`(.* -merge)`", guide)[1] + "\n", encoding="utf-8")
     git(tmp_path, "init", "-q")
     git(tmp_path, "add", ".gitattributes")

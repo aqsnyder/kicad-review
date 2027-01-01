@@ -231,7 +231,8 @@ class KiCad:
             out = Path(folder) / "out"
             run = self._run(command, file, "-o", out, *options)
             text = _made_of(out, Path(file)).read_text(encoding="utf-8", errors="replace")
-            return text.replace(json.dumps(f"{_path(file).parent}{os.sep}", ensure_ascii=False)[1:-1], ""), run
+            own = json.dumps(f"{_path(file).parent}{os.sep}", ensure_ascii=False)[1:-1]
+            return text.replace(own, "").replace(own.replace("/", "{slash}"), ""), run          # as in the name of a net
 
     def _run(self, command, file, *options, ok=(0,)):
         """Let KiCad do a command with a file of a project."""

@@ -485,8 +485,8 @@ def _id(source, rule, found, more=""):
     because one of them is not fitted has not accepted it for two that are. What has no id in the file, such as the board
     itself, gets a new one from KiCad on every run: its net or its name, and its place, stand for it."""
     its = sorted((i.uuid or f"{i.net or i.text} {i.x:.1f} {i.y:.1f}") + " not fitted" * i.dnp for i in found)
-    seed = "\n".join([rule, *its, more])
-    return f"{source.upper()}-{rule}-{hashlib.sha256(seed.encode()).hexdigest()[:8]}"
+    seed = "\n".join([rule, *its, more]).encode("utf-8", "replace")
+    return f"{source.upper()}-{rule}-{hashlib.sha256(seed).hexdigest()[:8]}"
 
 
 def _finding(v, source, found, places, unit, more=""):

@@ -68,6 +68,10 @@ Rebuilt around one idea: KiCad draws and judges, kicad-review links, collects an
 - `check` no longer passes when something could not be read or checked, or when a file of the design was saved while it
   was running. Rules, notes or settings of studies that are a link to nothing, as with a submodule that is not checked
   out, are refused.
+- What `--json` prints has another form in `build`, `inspect` and `check`. `check --json` was a list of findings, now it
+  is the whole answer with the list in `findings`, and "med" is "medium".
+- A study that is out of date or was never run blocks a release. In 0.1.0 one that was out of date was a finding of
+  severity low.
 - Net names are KiCad's own, from its netlist, so every wire that touches a pin has the net KiCad gives it.
 - Sheets have the page numbers that the KiCad in use prints on them, also those of an older file, and a sheet that is
   used several times is there once for each use.
@@ -78,7 +82,8 @@ Rebuilt around one idea: KiCad draws and judges, kicad-review links, collects an
 - The animated current flow and the made-up 3D bodies: they showed things nobody had calculated or measured.
 - The checks for part numbers, logos and revisions on the silkscreen, which mostly raised false alarms, and the search
   for photos of the board.
-- `check --strict` (`--need` says it better) and `init-notes` (the page writes the notes file).
+- `check --strict`: a finding of severity medium never blocks now. Set the rule to "error" in KiCad, or write a note of
+  severity high. And `init-notes`: the page writes the notes file.
 - `build --render`, `--no-renders`, `--no-spice` and `--no-physics`, and `inspect --drc`: the page has KiCad's own 3D
   models and every study, and findings are the business of `build` and `check`.
 

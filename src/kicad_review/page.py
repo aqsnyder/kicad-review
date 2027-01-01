@@ -88,7 +88,8 @@ def refuse(path, data=None):
     lost = _only_there(path, data) if data else ""
     if lost:
         raise ReviewError(f"somebody has changed {lost} in {path.name}, and {data['notes']['file']} does not have that: "
-                          f"choose \"Save the notes file\" in that page to take it over, or give the page another name")
+                          f"give the new page another name with -o. Then choose \"Save the notes file\" in {path.name}, and "
+                          f"load that file into the new page with \"Save\"")
 
 
 def write(data, path):
@@ -125,11 +126,11 @@ def _only_there(path, data):
     try:
         text = read_file(path).decode("utf-8", "replace")
         old = json.loads(re.search(r'<script type="application/json" id="data">(.*?)</script>', text, re.S)[1])
-        there, before, seen = written(old["notes"]["now"]), in_file(old), old["notes"].get("seen", [])
+        there, before = written(old["notes"]["now"]), in_file(old)
+        known = {*data["notes"]["seen"]}                                        # versions, such as "note N-1 5e3f2a11"
+        newer = {version.rpartition(" ")[0] for version in old["notes"].get("seen", []) if version not in known}
     except (ReviewError, OSError, LookupError, TypeError, ValueError, AttributeError, RecursionError):
         return ""                                       # it was not saved with notes, or there is no whole page
-    known = {*data["notes"]["seen"]}                                            # versions, such as "note N-1 5e3f2a11"
-    newer = {version.rpartition(" ")[0] for version in seen if version not in known}
     lost = {at[0] for at in {**before, **there} if there.get(at) not in (before.get(at), now.get(at))
             and (at[0] in newer if known else before.get(at) == now.get(at))}
     counts = [(sum(what.startswith(kind) for what in lost), word) for kind, word in (("note", "note"), ("dec", "sign-off"))]

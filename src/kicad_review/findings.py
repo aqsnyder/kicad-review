@@ -8,7 +8,7 @@ import re
 
 from . import curves
 from .model import Place
-from .text import listed, readable, short
+from .text import listed, printable, readable, short
 
 SEVERITIES = ("high", "medium", "low")
 SOURCES = ("note", "check", "drc", "parity", "erc", "study")    # in the order of a list
@@ -53,7 +53,8 @@ def apply(findings, decisions, looked=None):
         for name, said in d["findings"].items():
             f, source = by_id.get(name), name.split("-")[0].lower()
             if f and said and d["decision"] == "accept" and not _still_says(f, said):
-                messages.append(f'{name} was accepted when it said "{said}". Now it says "{f.title}", so it is open again')
+                messages.append(f'{name} was accepted when it said "{said}". Now it says "{f.title}"'
+                                + (", so it is open again" if f.status == "open" else ""))
             elif f:
                 f.decision = {**{k: d.get(k, "") for k in ("decision", "reason", "by", "date")}, "said": said}
                 f.status = f.status if f.status == "fixed" else "accepted" if d["decision"] == "accept" else "open"
@@ -69,7 +70,10 @@ def _still_says(f, said):
     """Is it what somebody has accepted? What can get worse in a finding of a tool are the numbers in its title, without
     those of names such as U5, and it can be about another net. KiCad gives its items in any order, and a net that it has
     named after a part, as Net-(D1-K), gets another name when that part gets another number. A note says the same only if
-    its title is the same. The page has the same rule: stillSays in 75-notes.js."""
+    its title is the same. The page has the same rule: stillSays in 75-notes.js. It has one sign in the place of all that
+    nobody sees, so they are the same here too."""
+    title, said = printable(f.title), printable(said)
+
     def numbers(title):
         return sorted(re.findall(r"(?<![\w.])\d(?:[\w.]*\w)?", title))
 
@@ -78,8 +82,8 @@ def _still_says(f, said):
 
     def nets(title):                                        # GND is not in AGND, and USB_D not in USB_D+
         return {net for net in f.nets for name in (short(net), readable(net))
-                if re.search(rf"(?<![^\s(]){re.escape(bare(name))}(?![^\s:;,.)])", bare(title))}
-    return said == f.title or f.source != "note" and numbers(said) == numbers(f.title) and nets(f.title) <= nets(said)
+                if re.search(rf"(?<![^\s(]){re.escape(bare(printable(name)))}(?![^\s:;,.)])", bare(title))}
+    return said == title or f.source != "note" and numbers(said) == numbers(title) and nets(title) <= nets(said)
 
 
 # ---------------------------------------------------------------- where the part or pin of a finding is

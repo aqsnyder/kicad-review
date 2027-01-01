@@ -31,6 +31,7 @@ import datetime
 import hashlib
 import re
 import tomllib
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -47,6 +48,7 @@ NAMED = re.compile(r"(.+)\.review(?: ?\(\d+\)|-\d+)?\.toml", re.I)
 NEED = ("drc", "erc")           # what a release needs if the file does not say
 CAPACITOR_DISTANCE = 8.0        # mm
 FAR = 100                       # mm: a place further off the board or the sheet than this must be a mistake
+HIDDEN = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")       # as in 75-notes.js
 LONG = 200                      # letters of a title, as in the form of the page, which a far longer one brings to a stop
 
 SEVERITIES = {"high": "high", "critical": "high", "blocker": "high", "error": "high", "major": "high",
@@ -121,7 +123,7 @@ def load(path):
     path = Path(path)
     try:
         data = read_file(path)
-        file = tomllib.loads(data.decode("utf-8-sig"))
+        file = _shown(tomllib.loads(data.decode("utf-8-sig")))
     except FileNotFoundError:
         raise ReviewError(f"the notes file {path} is not there") from None
     except OSError as e:
@@ -166,6 +168,16 @@ def load(path):
         notes.messages.append("left out, because kicad-review 0.1.0 had copied it from its own findings: "
                               + listed(copies, 3, "; "))
     return notes
+
+
+def _shown(value):
+    """A value of the file with its texts as page.py writes them into a page: for signs that nobody sees stands another one.
+    Else two notes could be one there, and a title the same that is another one here."""
+    if isinstance(value, dict):
+        return {_shown(k): _shown(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [*map(_shown, value)]
+    return HIDDEN.sub("\ufffd", value) if isinstance(value, str) else value
 
 
 def _tables(file, wrong):
@@ -219,13 +231,18 @@ def _note(table, where, wrong):
         wrong.append(f"{where}: to accept a note, name its id in a [[decision]], as for any other finding")
         table = {**table, "status": "open"}
     note = _table("note", table, where, wrong)
-    if not note.get("title", "?").strip() or "title" not in table:
+    if _empty(note.get("title", "?" if "title" in table else "")):
         wrong.append(f"{where} has no title")
     if "severity" not in table:
         wrong.append(f"{where} has no severity: high, medium or low")
     if ("x" in table) != ("y" in table):
         wrong.append(f"{where} has only one of x and y")
     return {"status": "open", **note}
+
+
+def _empty(text):
+    """Is there nothing to be seen in it? Some signs have no width."""
+    return not any(sign.isprintable() and sign != " " for sign in text)
 
 
 def _new_keys(old):
@@ -248,7 +265,7 @@ def _decision(table, where, wrong):
     if "decision" not in table:
         wrong.append(f"{where} does not say whether to accept or to fix")
     for key, what in (("reason", "without a reason"), ("by", "without saying by whom")):
-        if decision.get("decision") == "accept" and not decision.get(key, "?" if key in table else "").strip():
+        if decision.get("decision") == "accept" and _empty(decision.get(key, "?" if key in table else "")):
             wrong.append(f"{where} accepts {', '.join([*decision['findings']][:3])} {what}")
     return decision
 
@@ -270,9 +287,9 @@ def _no_doubles(notes, wrong):
             if name not in used:
                 note["id"], used[name] = name, title
             n += 1
-    named = [f for d in notes.decisions for f in d["findings"]]
-    for name in dict.fromkeys(f for f in named if named.count(f) > 1):
-        wrong.append(f"{name} is decided more than once")
+    for name, times in Counter(f for d in notes.decisions for f in d["findings"]).items():
+        if times > 1:
+            wrong.append(f"{name} is decided more than once")
 
 
 # ---------------------------------------------------------------- as findings

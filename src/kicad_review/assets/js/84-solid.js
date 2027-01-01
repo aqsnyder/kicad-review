@@ -449,6 +449,14 @@ const solid = {
       this.near(Math.exp(clamp(e.deltaY * (e.deltaMode === 1 ? 33 : 1), -400, 400) * (e.ctrlKey ? 0.01 : 0.0015)));
       this.draw();
     }, {passive: false});
+    let scale = 1;                                      // a pinch in Safari on a Mac, see View.listen
+    c.addEventListener("gesturestart", e => { e.preventDefault(); scale = 1; });
+    c.addEventListener("gesturechange", e => {
+      e.preventDefault();
+      if (!down.size) this.near(scale / e.scale);
+      scale = e.scale;
+      this.draw();
+    });
     c.addEventListener("keydown", e => {
       const step = {ArrowLeft: [30, 0], ArrowRight: [-30, 0], ArrowUp: [0, 30], ArrowDown: [0, -30]}[e.key];
       if (step) e.shiftKey ? this.slide(...step) : this.turn(...step);

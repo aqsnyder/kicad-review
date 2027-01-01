@@ -307,6 +307,17 @@ def test_the_drawing_that_was_clicked_stays_as_it_is(show, file, view, other, x,
     assert seen(p, view) == before[0] and seen(p, other) != before[1]
 
 
+def test_a_pinch_in_safari_on_a_mac_zooms_the_drawing_and_not_the_page(show, file):
+    """Safari tells it by events of its own, and no other browser has them."""
+    p = show(file)
+    k, x, y = seen(p)
+    left = p.evaluate("""() => { const pane = document.querySelector("#board .view"), r = pane.getBoundingClientRect();
+        return [["gesturestart", 1], ["gesturechange", 1.5], ["gesturechange", 2]].map(([name, scale]) =>
+            pane.dispatchEvent(Object.assign(new Event(name, {cancelable: true}),
+                {scale, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2}))); }""")
+    assert left == [False] * 3 and seen(p) == pytest.approx((2 * k, x, y), abs=.05)
+
+
 def test_a_sheet_is_seen_again_as_it_was_left(show, file):
     p = show(file)
     p.mouse.move(*on(p, "sheets", 80, 50))
@@ -1083,11 +1094,12 @@ def test_the_window_behind_the_answer_says_which_check_blocks_and_leads_to_it(sh
     assert lines() == good and not p.is_visible("dialog >> text=Show what blocks")
 
 
-@pytest.mark.parametrize("state, words, dot, line", [
-    ("done", "Nothing blocks the release", "ok", "ok"), ("failed", "Not everything was checked", "warn", "fail"),
-    ("stale", "Not everything was checked", "warn", "fail")])
-def test_the_page_says_yes_only_if_all_that_is_needed_was_checked(show, tmp_path, state, words, dot, line):
-    r = review(findings=[], studies=[], checked=[m.Checked("Design rules (DRC)", state, "", True),
+@pytest.mark.parametrize("state, words, dot, line, needed", [
+    ("done", "Nothing blocks the release", "ok", "ok", True), ("failed", "Not everything was checked", "warn", "fail", True),
+    ("stale", "Not everything was checked", "warn", "fail", True),
+    ("missing", "Nothing that was checked blocks the release", "ok", "warn", False)])           # by the notes file
+def test_the_page_says_yes_only_if_all_that_is_needed_was_checked(show, tmp_path, state, words, dot, line, needed):
+    r = review(findings=[], studies=[], checked=[m.Checked("Design rules (DRC)", state, "", needed),
                                                  m.Checked("Design variants", "skipped", "", False)])
     p = show(page.write(pagedata.make(r, pictures()), tmp_path / "x_review.html"))
     assert p.inner_text("#verdict").strip() == words and p.get_attribute("#verdict", "class") == dot
@@ -1606,9 +1618,9 @@ def test_paper_holds_what_blocks_in_full_and_one_row_for_each_kind_of_the_rest(s
     for n in range(6):                                  # five of a kind, and one that is less bad or signed by another
         r.findings.append(m.Finding(f"DRC-text-{n}", "drc", "text", "Text too small", "medium" if n < 5 else "low",
                                     f"Text {n} is small"))
-        r.findings.append(m.Finding(f"DRC-line-{n}", "drc", "line", "Line too thin", "low", f"Line {n} is thin",
-                                    status="accepted", decision={"decision": "accept", "by": "Ada" if n < 5 else "Grace",
-                                                                 "reason": "On purpose", "date": "2026-12-31"}))
+        r.findings.append(m.Finding(f"DRC-line-{n}", "drc", "line", "Line too thin", "low", f"Line {n} is thin"))
+        r.notes.decisions.append({"findings": {f"DRC-line-{n}": f"Line {n} is thin"}, "decision": "accept",
+                                  "reason": "On purpose", "by": "Ada" if n < 5 else "Grace", "date": "2026-12-31"})
     p = show(page.write(pagedata.make(r, pictures()), tmp_path / "x_review.html"))
     text, tables = printed(p)
     assert not p.locator("#app").is_visible() and "sample.kicad_pcb" in text and "Temperatures (kicad-physics)" in text
@@ -1632,10 +1644,10 @@ def test_paper_tells_what_would_block_what_will_be_fixed_what_a_note_is_about_an
     r, by = review(), {"by": "Grace", "reason": "Agreed with the maker", "date": "2026-12-31"}
     r.checked[0].key = ("drc",)
     for n in range(4):
-        r.findings.append(m.Finding(f"DRC-hole-{n}", "drc", "hole", "Hole too small", "high", f"Hole {n} is small",
-                                    status="accepted", decision={"decision": "accept", **by}))
-    r.findings.append(m.Finding("DRC-text-0", "drc", "text", "Text too small", "medium", "Text 0 is small",
-                                decision={"decision": "fix", **by}))
+        r.findings.append(m.Finding(f"DRC-hole-{n}", "drc", "hole", "Hole too small", "high", f"Hole {n} is small"))
+        r.notes.decisions.append({"findings": {f"DRC-hole-{n}": ""}, "decision": "accept", **by})
+    r.findings.append(m.Finding("DRC-text-0", "drc", "text", "Text too small", "medium", "Text 0 is small"))
+    r.notes.decisions.append({"findings": {"DRC-text-0": ""}, "decision": "fix", **by})
     note = {"id": "N-77", "title": "Is it right?", "severity": "low", "status": "open", "parts": ["R2"], "pins": ["U1.3"],
             "nets": ["GND"]}
     r.findings.append(m.Finding("N-77", "note", "N-77", "Is it right?", "low", "Is it right?", note=note))
@@ -1876,29 +1888,24 @@ FOCUS = """() => {
     const fits = (from, to, start, room) => to - from > room || from > start - 1 && to < start + room + 1;
     const free = x => { const top = document.elementFromPoint(x, (r.top + r.bottom) / 2);
       return !top || n.contains(top) || top.contains(n); };
-    let seen = look.outlineStyle === "solid" && (n.matches(".view") || free(r.left + 5) && free(r.right - 5));
+    let seen = look.outlineStyle === "solid", left = r.left, right = r.right;
     for (let box = n.parentElement; box && box !== document.body; box = box.parentElement) {
-      const b = box.getBoundingClientRect();
-      seen &&= getComputedStyle(box).overflow === "visible"
-        || fits(r.left - by, r.right + by, b.left + box.clientLeft, box.clientWidth)
+      if (getComputedStyle(box).overflow === "visible") continue;
+      const b = box.getBoundingClientRect(), start = b.left + box.clientLeft;
+      seen &&= fits(r.left - by, r.right + by, start, box.clientWidth)
         && fits(r.top - by, r.bottom + by, b.top + box.clientTop, box.clientHeight);
+      left = Math.max(left, start);
+      right = Math.min(right, start + box.clientWidth);
     }
+    seen &&= n.matches(".view") || free(left + 5) && free(right - 5);
     return [n === document.body || seen, n.outerHTML.slice(0, 120)]; }"""
 
 
-def in_sight(p):
-    """(Can what has the focus be seen? its HTML). Some browsers need a moment to scroll there."""
-    for _ in range(20):
-        seen, what = p.evaluate(FOCUS)
-        if seen:
-            break
-        p.wait_for_timeout(50)
-    return seen, what
-
-
-@pytest.mark.parametrize("width, height", [(1280, 700), (390, 780)])
-def test_what_has_the_focus_can_be_seen(show, file, width, height):
+@pytest.mark.parametrize("width, height, font", [(1280, 700, ""), (390, 780, ""), (1280, 700, "monospace")])
+def test_what_has_the_focus_can_be_seen(show, file, width, height, font):
+    """Also with another font, in which a box with a tick stands higher in its line and the buttons need a second row."""
     p = show(file, "#finding=DRC-clearance-22222222", viewport={"width": width, "height": height})
+    p.evaluate("font => font && document.documentElement.style.setProperty('--font', font)", font)
     p.click("#layers")
     now = "[...document.querySelectorAll('*')].indexOf(document.activeElement)"
     for tab in ("split", "solid", "studies", "parts", "changes"):
@@ -1908,10 +1915,20 @@ def test_what_has_the_focus_can_be_seen(show, file, width, height):
             been = set()
             while (stop := p.evaluate(now)) not in been:
                 been.add(stop)
-                seen, what = in_sight(p)
+                seen, what = p.evaluate(FOCUS)
                 assert seen, (tab, key, what)
                 p.keyboard.press(key)
             assert len(been) > 20
+
+
+def test_the_list_of_layers_covers_no_button_of_a_bar_with_two_rows(show, file):
+    p = show(file, viewport={"width": 1280, "height": 700})
+    p.evaluate("document.querySelector('#flat').style.setProperty('--left', '75%')")
+    p.click("#layers")
+    assert p.evaluate("""() => {
+        const all = [...document.querySelectorAll("#board .bar button")].map(n => [n, n.getBoundingClientRect()]);
+        return all.at(-1)[1].top > all[0][1].bottom && all.every(([n, r]) =>
+          n.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2))); }""")
 
 
 def test_a_row_of_the_parts_list_is_never_hidden_under_the_head_of_the_table(show, tmp_path):
@@ -1921,7 +1938,7 @@ def test_a_row_of_the_parts_list_is_never_hidden_under_the_head_of_the_table(sho
     p.locator("#parts tbody tr").last.focus()
     for _ in range(45):
         p.keyboard.press("Shift+Tab")
-        seen, what = in_sight(p)
+        seen, what = p.evaluate(FOCUS)
         assert seen and "<tr" in what, what
 
 

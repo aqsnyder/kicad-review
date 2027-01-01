@@ -149,7 +149,9 @@ function dialog(title, content, buttons, keep = () => false) {
     h("footer", null, buttons.map(([text, act, kind]) =>
       h("button", {class: kind, onclick: () => { hush(); if (!act) leave(); else if (act(box) !== false) box.close(); }},
         text))));
+  const stay = e => { if (keep()) e.preventDefault(); };   // the page is closed or loaded again
   document.addEventListener("keydown", esc, true);
+  addEventListener("beforeunload", stay);
   box.addEventListener("cancel", e => { e.preventDefault(); leave(); });
   box.addEventListener("keydown", e => {                // Enter in a field of one line is the main button
     if (e.key !== "Enter" || e.isComposing || !e.target.matches("input:not([type])")) return;
@@ -159,6 +161,7 @@ function dialog(title, content, buttons, keep = () => false) {
   box.addEventListener("mousedown", e => { if (e.target === box) leave(); });
   box.addEventListener("close", () => {
     document.removeEventListener("keydown", esc, true);
+    removeEventListener("beforeunload", stay);
     if (box.contains($("#toast"))) $("#app").append($("#toast"));
     box.remove();
     if (home && !from.isConnected) (alike(home, from)[0] || home).focus({preventScroll: true});       // it was drawn anew

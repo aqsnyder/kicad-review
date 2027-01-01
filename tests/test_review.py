@@ -185,8 +185,26 @@ def test_a_file_that_is_saved_while_KiCad_checks(tiny, name):
     assert not any(what in lines(r) for r in (made(ahead=3600), made(check=False)))
 
 
+def test_a_sheet_on_another_drive_of_windows_that_is_saved_while_KiCad_checks(tiny, tmp_path, monkeypatch):
+    """There is no way from one drive to another, so the sheet is known by its whole path."""
+    top, sheet, way = tiny / "tiny.kicad_sch", tmp_path / "light.kicad_sch", os.path.relpath
+    (tiny / sheet.name).rename(sheet)
+    top.write_text(top.read_text(encoding="utf-8").replace(f'"{sheet.name}"', f'"{sheet.as_posix()}"'), encoding="utf-8")
+
+    def relpath(path, *start):
+        if Path(path) == sheet:
+            raise ValueError("path is on mount 'N:', start on mount 'C:'")
+        return way(path, *start)
+
+    def netlist(root):
+        time.sleep(.05)
+        sheet.touch()
+    monkeypatch.setattr(os.path, "relpath", relpath)
+    r = review.make(project.find(tiny), KiCad(netlist=netlist))
+    assert text(r, "The design as it is now").startswith("light.kicad_sch changed while the check was running")
+
+
 def test_a_file_that_goes_away_while_KiCad_checks_is_no_crash(tiny):
-    """Nor is a sheet on another drive of Windows: only its name is known."""
     pro = project.find(tiny)
     pro.pro.unlink()
     assert review.make(pro, KiCad()).result == "pass"
@@ -304,6 +322,16 @@ def test_a_drawing_that_shows_the_folders_of_this_computer_is_named(tiny, monkey
     drawn = said(review.make(pro, KiCad(empty=["B.Cu"]), draw=True))
     assert all(f"{name} shows the folders of this computer" in drawn for name in ("the layer F.Cu", "the sheet /Light/"))
     assert "B.Cu" not in drawn
+
+
+@pytest.mark.parametrize("name, old, what", [("tiny.kicad_pcb", '"Tiny A"', "the board"),
+                                             ("light.kicad_sch", '"LED_A"', "the schematic")])
+def test_a_drawing_that_can_show_the_folders_of_this_computer_is_named(tiny, name, old, what):
+    """KiCad breaks a text in a box at a space, and draws one in an outline font on a board only as shapes."""
+    text = (tiny / name).read_text(encoding="utf-8")
+    (tiny / name).write_text(text.replace(old, '"${FILEPATH}"', 1), encoding="utf-8")
+    drawn = said(review.make(project.find(tiny), KiCad(), draw=True))
+    assert f"{what} can show the folders of this computer, because a text in {name} has the variable" in drawn
 
 
 def test_signs_that_xml_does_not_allow_spoil_no_drawing(tiny, monkeypatch):

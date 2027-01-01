@@ -42,7 +42,7 @@ const ownFile = () => D.files.find(f => f.what === "board") || D.files[0];
 // The state that a notes file with this name holds. An error that says what is wrong with it, if there is something: a file
 // is taken as a whole or not at all.
 async function readNotes(source, name) {
-  const root = readToml(source), wrong = [], keys = D.notes.keys;
+  const root = clean(readToml(source)), wrong = [], keys = D.notes.keys;
   const need = (yes, text) => { if (!yes) wrong.push(text); };
   if (root.finding) throw new Error("it is a file of kicad-review 0.1. Put it beside the board and build the page again");
   need(root.format === undefined || root.format === 1, `format ${root.format} is not known`);
@@ -92,19 +92,21 @@ async function readNotes(source, name) {
       + `too, write file = "${here}" into its table [board]`);
   }
 
-  const ids = new Set(), decided = new Set(), full = v => (v || "").trim();
+  const ids = new Set(), decided = new Set();
   for (const [n, where] of list) {
-    need(full(n.title), `${where} has no title`);
+    need(visible(n.title), `${where} has no title`);
     need(n.severity, `${where} has no severity: high, medium or low`);
     need((n.x === undefined) === (n.y === undefined), `${where} has only one of x and y`);
     need(!n.id || !ids.has(n.id), `two notes have the id ${n.id}`);
+    need(!notes.tools.some(f => f.id === n.id), `a note cannot have the id of a finding (${n.id}): give it another one`);
     ids.add(n.id);
   }
   for (const [d, where] of decisions) {
     const its = Array.isArray(d.findings) ? d.findings : Object.keys(d.findings || {});
     need(its.length, `${where} names no findings`);
     need(d.decision, `${where} does not say whether to accept or to fix`);
-    need(d.decision !== "accept" || full(d.reason) && full(d.by), `${where} accepts without a reason or without a name`);
+    need(d.decision !== "accept" || visible(d.reason) && visible(d.by),
+      `${where} accepts without a reason or without a name`);
     for (const id of its) { need(!decided.has(id), `${id} is decided more than once`); decided.add(id); }
   }
   if (wrong.length) throw new Error(few(wrong));
@@ -119,7 +121,7 @@ async function readNotes(source, name) {
     for (const [d] of decisions) if (!Array.isArray(d.findings) && d.findings[n.id] === all) d.findings[n.id] = title;
   }
   const some = list.map(([n]) => ({status: "open", ...n}));
-  return {...stateFrom(...clean([some, decisions.map(([d]) => d), check, versions.seen])), versions: Boolean(root.versions)};
+  return {...stateFrom(some, decisions.map(([d]) => d), check, versions.seen), versions: Boolean(root.versions)};
 }
 
 const few = wrong => wrong.slice(0, 3).join("; ") + (wrong.length > 3 ? `; and ${wrong.length - 3} more` : "");

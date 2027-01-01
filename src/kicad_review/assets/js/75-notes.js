@@ -20,10 +20,12 @@ const noteOf = id => `note ${id}`, decisionOf = id => `decision ${id}`;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const keysOf = (...maps) => [...new Set(maps.flatMap(x => [...x.keys()]))];
 const put = (now, key, value) => value ? now.set(key, value) : now.delete(key);
+const byKicad = f => !!f.decision && f.decision.by === "excluded in KiCad";
 const idsOf = (now, kind) => [...now].filter(([key]) => key.startsWith(`${kind} `))         // [[id, its value], ...]
   .map(([key, value]) => [key.slice(kind.length + 1), value]);
 // What was decided about a note that is deleted now. Nobody needs to see that, or to choose there.
-const isIdle = (state, key) => key.startsWith("decision ") && isGone(look(state, noteOf(key.slice(9))).id);
+const isIdle = (state, key) => key.startsWith("decision ") && isGone(look(state, noteOf(key.slice(9))).id)
+  && !notes.tools.some(f => f.id === key.slice(9));
 const decided = state => idsOf(state.now, "decision").filter(([id]) => !isIdle(state, decisionOf(id)));
 // How many things these versions are about: one of them may have several.
 const counted = some => plural(new Set(some.map(a => a.key)).size, "note or decision", "notes or decisions");
@@ -39,7 +41,8 @@ const tidy = note => Object.fromEntries(Object.keys(D.notes.keys.note)
 // none of them into a page, so a note with one of them would say something else there.
 const HIDDEN = new RegExp("[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f\\u202a-\\u202e\\u2066-\\u2069]"
   + "|[\\ud800-\\udbff](?![\\udc00-\\udfff])|(?<![\\ud800-\\udbff])[\\udc00-\\udfff]", "g");
-const typed = text => text.replace(HIDDEN, " ").trim();
+const visible = text => /[^\p{C}\p{Z}]/u.test(text || "");           // is there anything to be seen? As _empty in notes.py
+const typed = text => visible(text) ? text.replace(HIDDEN, " ").trim() : "";
 const clean = x => typeof x === "string" ? x.replace(HIDDEN, "\ufffd") : Array.isArray(x) ? x.map(clean)
   : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(pair => pair.map(clean))) : x;
 
@@ -99,10 +102,11 @@ function look({now, seen}, key) {
   return {key, value, id, ids};
 }
 
-// All ids of a state for a file or another page: of each thing, the one in use is the last.
+// All ids of a state for a file or another page: of each thing, the one in use is the last. The sign-off of a deleted note
+// stands in neither. So its ids do not either, or it would be one that somebody has taken out.
 const inOrder = ({now, seen}) => [...seen.keys()].sort().flatMap(key => {
-  const {id, ids} = look({now, seen}, key);
-  return [...ids.filter(one => one !== id).sort(), id];
+  const {value, id, ids} = look({now, seen}, key);
+  return value && isIdle({now, seen}, key) ? [] : [...ids.filter(one => one !== id).sort(), id];
 });
 
 // The next version, on top of this one: somebody says this now, or says it again, or deletes it (null).
@@ -175,8 +179,7 @@ function openOnes(list, state) {
 
 const notes = {
   list: [],                                 // all findings as they stand now
-  file: null,                               // a Map like `now`: what the notes file says from which the page was built
-  came: null,                               // what the page came with: that, or what it was saved with (savePage)
+  came: null,                               // a Map like `now`: what the page came with, from its notes file or by savePage
   newest: "",                               // the newest page whose notes are in here: this one, or one that was built later
   now: null, seen: null,                    // the state here
   known: null,                              // the ids that came with a page. All others were made or loaded in this browser
@@ -193,11 +196,13 @@ const notes = {
     this.newest = D.made;
     this.tools = D.findings.filter(f => f.source !== "note");
     this.made = new Map(written.map(f => [f.id, f]));
-    const file = stateFrom(written.map(f => f.note), D.notes.decisions, D.notes.check, D.notes.seen);
-    const {now, seen} = D.notes.now ? asState(D.notes.now, D.notes.seen) : file;
-    Object.assign(this, {file: file.now, came: now, now: new Map(now), seen, known: new Set(idsIn(seen)),
+    const {now, seen} = D.notes.now ? asState(D.notes.now, D.notes.seen)
+      : stateFrom(written.map(f => f.note), D.notes.decisions, D.notes.check, D.notes.seen);
+    Object.assign(this, {came: now, now: new Map(now), seen, known: new Set(idsIn(seen)),
       own: keysOf(now, seen).map(key => look({now, seen}, key))});
     this.restore();
+    const {made, ids} = this.last(), own = this.own.map(a => a.id);
+    if (D.made > made && (ids.length || own.length)) store.write(`last:${this.key}`, {made: D.made, ids: own});
     this.rebuild();
     on("note", what => writeNote(null, what));
     addEventListener("beforeunload", e => { if (this.touched && this.unsaved()) e.preventDefault(); });
@@ -251,6 +256,7 @@ const notes = {
     const taken = [], asked = this.aside, questions = [...asked, ...there.aside];
     for (const key of keysOf(this.now, there.now, there.seen)) {
       const mine = look(this, key), its = look(there, key);
+      if (file && !its.value && isIdle(there, key)) continue;                   // the question is about the note itself
       const own = its.ids.filter(id => !there.known.has(id));                   // what was said in the browser
       const open = () => stays && asked.some(a => a.key === key && isKnown(a.ids, its));
       let word = compare(mine, its);
@@ -274,7 +280,7 @@ const notes = {
     }
     this.aside = openOnes(questions, this);
     const isNew = a => !asked.some(b => b.key === a.key && same(b.value, a.value)) && !isIdle(this, a.key);
-    return [taken, this.aside.filter(isNew)];
+    return [taken.filter(a => !isIdle(this, a.key)), this.aside.filter(isNew)];
   },
 
   // What was put aside and still is something else than what is used.
@@ -301,9 +307,21 @@ const notes = {
     Object.assign(this, {aside: rest(this.aside), before: rest(this.before)});
   },
 
+  // The page that was built last of all that have been open in this browser, and the versions that it came with.
+  last() {
+    const last = store.read(`last:${this.key}`);
+    return last && Array.isArray(last.ids) && last.ids.every(id => typeof id === "string") ? last : {made: "", ids: []};
+  },
+
   // What to say if this page does not show all of its own notes file. Of two pages the one that was built later counts, but
-  // a server may have built that one with an older file.
+  // a server may have built that one with an older file. Or if it does not show all of the file of a later page: it does not
+  // hear of that one before somebody has changed something there.
   hidden() {
+    const {made, ids} = this.last(), has = new Set(idsIn(this.seen));
+    const lacks = made > this.newest ? ids.filter(id => !has.has(id)).map(id => ({key: keyOf(id)})) : [];
+    if (lacks.length) return `A page that was built later (${when(made)}) has been open in this browser. ${counted(lacks)} `
+      + `of its notes file ${lacks.length > 1 ? "are" : "is"} not in this one, and would be missing in a file that is saved `
+      + "here. Save the notes file in that page, or load it here first.";
     const some = this.newest === D.made ? [] : this.own.filter(a => !isKnown(this.seen.get(a.key) || [], a));
     return some.length ? `A page that was built later (${when(this.newest)}) has been open in this browser, so this one `
       + `shows the notes of that page. ${counted(some)} of its own notes file ${some.length > 1 ? "are" : "is"} not among `
@@ -314,8 +332,10 @@ const notes = {
   stored() {
     try {
       const old = store.read(this.key), came = new Map(old.came), state = asState(old.now, old.seen);
-      return {...state, before: [], ...old, now: state.now, seen: state.seen, came, saved: old.saved && new Map(old.saved),
-        known: new Set(old.known)};
+      const [aside, before, undone] = [old.aside, old.before, old.undone].map(list => [...list || []]);
+      for (const a of [...aside, ...before, ...undone]) a.ids.forEach(keyOf);   // an error if it is odd
+      return {...old, ...state, came, aside, before, undone, known: new Set(old.known),
+        saved: old.saved && new Map(old.saved)};
     } catch { return null; }                // nothing there, or nothing of ours
   },
 
@@ -388,9 +408,8 @@ const notes = {
   // ---- as findings
   rebuild() {
     this.list = [...idsOf(this.now, "note").map(([, n]) => this.finding(n)), ...this.tools].map(f => {
-      const d = this.now.get(decisionOf(f.id)), kicad = this.file.has(decisionOf(f.id)) ? null : f.decision;
-      const old = d && d.decision === "accept" && d.said && !stillSays(f, d.said) ? d : null;
-      const decision = !old && d || kicad;
+      const d = this.now.get(decisionOf(f.id)), holds = d && (d.decision !== "accept" || !d.said || stillSays(f, d.said));
+      const decision = holds ? d : byKicad(f) ? f.decision : null, old = d && !decision ? d : null;
       return {...f, decision, old, status: f.status === "fixed" ? "fixed"
         : decision && decision.decision === "accept" ? "accepted" : "open"};
     });
@@ -410,7 +429,7 @@ const notes = {
   unsaved() {
     const base = this.saved || this.came;
     return keysOf(base, this.now).filter(key => !same(base.get(key), this.now.get(key))
-      && !isKnown(this.known, look(this, key))).length;
+      && !isKnown(this.known, look(this, key)) && !(this.now.has(key) && isIdle(this, key))).length;
   },
 
   // ---- files
@@ -441,7 +460,10 @@ const notes = {
       added = idsIn(this.seen).filter(id => !ids.has(id));
     });
     const undo = () => this.change(() => {
-      const since = taken.filter(a => !same(a.value, look(this, a.key).value)).map(a => a.key);     // changed again
+      const mine = key => { const {value, id} = look(this, key); return value && !added.includes(id)
+        && !same(value, before.now.get(key)); };                                // changed again, or a note signed off
+      const since = taken.filter(a => !same(a.value, look(this, a.key).value) || a.key.startsWith("note ")
+        && mine(decisionOf(a.key.slice(5)))).map(a => a.key);
       const ids = added.filter(id => !since.includes(keyOf(id)));
       // What it had from its notes file is what the newest page has from its own, if one was opened meanwhile.
       const old = key => same(before.now.get(key), before.came.get(key)) ? this.came : before.now;
@@ -450,6 +472,8 @@ const notes = {
       this.aside = [...this.aside, ...before.aside];                            // change() looks which are open still
     });
     const said = [taken.length && `${plural(taken.length, "change")} taken from ${file.name}.`,
+      taken.some(a => a.key === "check need")
+        && `A release needs ${this.now.get("check need").join(", ") || "nothing"} now.`,
       others.length && `${file.name} has another version of ${counted(others)}. What was here stays.`,
       !taken.length && !others.length && `There is nothing new in ${file.name}.`];
     toast(said.filter(Boolean).join(" ") + warning, others.length ? h("button", {onclick: tellOthers}, "Look")
@@ -549,10 +573,10 @@ function writeNote(note, what = {}) {
     return out.filter(Boolean);
   };
   const values = () => {
-    const f = new FormData(form), its = k => typed(f.get(k));
+    const f = new FormData(form), its = k => typed(f.get(k)), other = its("author") !== (given.author || "");
     const {x, y, side, sheet, ...rest} = given, spot = !place || f.get("place") ? {x, y, side, sheet} : {};
     return tidy({...rest, ...spot, title: its("title"), severity: f.get("severity"), text: its("text"),
-      suggestion: its("suggestion"), author: its("author"),
+      suggestion: its("suggestion"), author: its("author"), ...other && {date: today()},
       ...Object.fromEntries(Object.keys(known).map(k => [k, list(k, f.get(k))]))});
   };
   const first = values();
@@ -560,13 +584,13 @@ function writeNote(note, what = {}) {
     const n = values();
     if (!n.title) { $("[name=title]", form).focus(); toast("The note needs a title."); return false; }
     const unknown = Object.keys(known).flatMap(k => (n[k] || []).filter(x => !known[k](x)));
-    if (unknown.length && !form.dataset.sure) {
-      form.dataset.sure = "yes";
+    if (unknown.length && form.dataset.sure !== unknown.join()) {
+      form.dataset.sure = unknown.join();
       toast(`Not in this design: ${unknown.join(", ")}. Press the button again to keep it as it is.`);
       return false;
     }
     if (n.author !== given.author) store.write("author", n.author || "");       // else it may be the name of somebody else
-    keepNote(tidy({...n, id: n.id || newId()}), note);
+    if (!note || !same(n, first)) keepNote(tidy({...n, id: n.id || newId()}), note);
     return true;
   }, "main"]], () => !same(values(), first));
   $("[name=title]", form).focus();
@@ -648,13 +672,14 @@ const placeWords = ({x, y, side, sheet}) => [x !== undefined && `at x ${x}, y ${
   : (side || x !== undefined) && `on the ${side || "front"} of the board`].filter(Boolean).join(" ");
 
 function undecide(f) {
-  if (!notes.now.has(decisionOf(f.id))) { toast("This was excluded in KiCad. Open it again there."); return; }
+  if (byKicad(f)) { toast("This was excluded in KiCad. Open it again there."); return; }
   notes.change(() => notes.set(decisionOf(f.id), null));
 }
 
 // ---- the windows about the notes as a whole
 function tellSaving() {
   const n = notes.unsaved(), others = notes.others(), hidden = notes.hidden();
+  const old = notes.own.some(a => a.value && !same(a.value, notes.now.get(a.key)));
   const pick = h("input", {type: "file", accept: ".toml", hidden: true,
     onchange: e => { if (e.target.files[0]) { notes.load(e.target.files[0]); box.close(); } }});
   const act = (text, more, f) => h("button", {class: "act", onclick: () => { if (f() !== false) box.close(); }},
@@ -669,7 +694,9 @@ function tellSaving() {
       + (D.notes.now ? "" : "Put it beside the board."), () => notes.save()),
     act("Load a notes file", "Takes the notes and decisions of somebody else. What the file does not have stays as it is.",
       () => { pick.click(); return false; }), pick,
-    act("Save this page with the notes", "One file to send. It opens in any browser without KiCad.", () => savePage()),
+    act("Save this page with the notes", "One file to send. It opens in any browser without KiCad." + (old
+      ? " What was changed or deleted here can still be read in it. A page that is built anew does not have that." : ""),
+    () => savePage()),
     act("Copy the findings for GitHub", "The open findings as a checklist for an issue.",
       () => { copy(issueText(), "Checklist"); }),
     act("Print", "The findings, the sign-off and the parts list on paper or as a PDF file.",
@@ -684,15 +711,19 @@ function tellOthers() {
       v.text && h("div", null, v.text), v.suggestion && h("div", null, `What to do: ${v.suggestion}`),
       aboutWhat(v) && h("div", null, `About ${aboutWhat(v)}`), placeWords(v) && h("div", null, `Placed ${placeWords(v)}`),
       h("div", {class: "quiet"}, writtenBy(v))] : "The note is deleted",
-    decision: v => v ? saidBy(v) : "Nothing is decided", check: v => [v || "Not set"].flat().join(", "),
+    decision: (v, f) => v ? saidBy(v) + (f && v.decision === "accept" && v.said && !stillSays(f, v.said)
+      ? ` (about “${v.said}”, so it does not count now)` : "") : "Nothing is decided",
+    check: v => v ? [v].flat().join(", ") || "Nothing" : "Not set",
   };
   const box = dialog("Changed in two places", [
-    h("p", {class: "quiet"}, "Both versions are kept until you throw one away."),
+    h("p", {class: "quiet"}, "Both versions are kept until you throw one away."
+      + (shown.length > 1 ? ` The button at the end does that for all ${shown.length}.` : "")),
     shown.map(a => {
-      const [kind, id] = a.key.split(/ (.*)/s), here = notes.now.get(a.key), f = findingCalled(id);
-      return h("section", {class: "two"}, h("h3", null, kind === "check" ? `[check] ${id}` : f ? f.title : id),
-        h("dl", null, h("dt", null, "Used now"), h("dd", null, words[kind](here)),
-          h("dt", null, `From ${a.from}`), h("dd", null, words[kind](a.value))),
+      const [kind, id] = a.key.split(/ (.*)/s), here = notes.now.get(a.key), f = findingCalled(id), was = a.value || here;
+      const name = kind === "check" ? `[check] ${id}` : f ? f.title : was.title || was.said || id;
+      return h("section", {class: "two"}, h("h3", null, name),
+        h("dl", null, h("dt", null, "Used now"), h("dd", null, words[kind](here, f)),
+          h("dt", null, `From ${a.from}`), h("dd", null, words[kind](a.value, f))),
         h("button", {onclick: () => { notes.change(() => notes.choose(a)); box.close(); tellOthers(); }},
           "Use this one instead"));
     }),
@@ -706,7 +737,8 @@ function savePage() {
   notes.listen();
   const page = own.cloneNode(true), data = JSON.parse($("#data", own).textContent);
   data.key = `${data.key.split("-")[0]}-${newId()}`;
-  data.notes = {...data.notes, now: [...notes.now], seen: inOrder(notes), copied: new Date().toISOString()};
+  data.notes = {...data.notes, now: [...notes.now].filter(([key]) => !isIdle(notes, key)), seen: inOrder(notes),
+    copied: new Date().toISOString()};
   $("#data", page).textContent = JSON.stringify(data).replaceAll("<", "\\u003c");
   save(`${fileName()}_review_with_notes.html`, "<!DOCTYPE html>\n" + page.outerHTML + "\n", "text/html");
   toast("The page is saved with all notes and decisions in it.");
@@ -714,7 +746,7 @@ function savePage() {
 
 // The findings as a text for an issue on GitHub.
 function issueText() {
-  const clean = t => t.replace(/[\\`*_[\]<>|#@]/g, "\\$&").replaceAll("\n", " ");
+  const clean = t => t.replace(/[\\`*_[\]<>|#@]/g, "\\$&").replace(/\s+/g, " ");
   const list = allFindings().filter(isOpen), out = [`# Review of ${clean(fullName())}`, ""];
   out.push(`Open findings: ${list.length}. Those that block the release: ${list.filter(blocks).length}.`, "");
   for (const g of findings.groups(list)) {

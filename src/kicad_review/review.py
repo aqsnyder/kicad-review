@@ -139,12 +139,14 @@ def make(pro, kicad=None, drc="", erc="", notes_file="", need=None, variant="", 
     _studies(r)
     if check:
         _meanwhile(r, started)
-    if r.notes:
-        r.findings += notes.findings(r.notes, r.board, r.schematic, r.parts)
-        r.messages = list(r.notes.messages)
     findings.unique_ids(r.findings)
     if r.notes:
-        r.messages += findings.apply(r.findings, r.notes.decisions, _looked(r))
+        its = notes.findings(r.notes, r.board, r.schematic, r.parts)
+        if taken := {f.id for f in r.findings} & {f.id for f in its}:       # a sign-off of the note would be one of both
+            raise ReviewError(f"{r.notes.file}: a note cannot have the id of a finding ({listed(sorted(taken))}): give it "
+                              "another one")
+        r.findings += its
+        r.messages = [*r.notes.messages, *findings.apply(r.findings, r.notes.decisions, _looked(r))]
     r.findings = findings.sort(r.findings)
     return r
 
@@ -363,7 +365,7 @@ def _layers(r, folder):
         out[x.name] = made = _picture(r, f"the layer {x.title}", files.get(x.name), pours, said) or \
             {**simple.layer(r.board, x.name), "simple": 1}
         made["color"] = made["color"] or simple.LAYERS.get(x.name, "")      # KiCad's file of an empty layer has none
-    return out, said
+    return out, said + _folders(r, "the board", [r.board.path], said)
 
 
 def _drawn_sheets(r, folder):
@@ -376,7 +378,17 @@ def _drawn_sheets(r, folder):
             said.append(f"the sheet {x.path} is shown as a simplified drawing: which of KiCad's drawings is its own is "
                         "not sure")
         out.append(_picture(r, f"the sheet {x.path}", file, (), said) or {**simple.sheet(r.schematic, i), "simple": 1})
-    return out, said
+    return out, said + _folders(r, "the schematic", [f for f in _sheet_files(r) if f.is_file()], said)
+
+
+def _folders(r, what, files, said):
+    """_picture finds the folders of this computer in KiCad's drawing if they stand there as one text. A text in a box is
+    broken at a space, and a board has one in an outline font only as shapes: then the files tell."""
+    if not r.kicad or any("${FILEPATH}" in x for x in said):
+        return []
+    return [f"{what} can show the folders of this computer, because a text in {f.name} has the variable ${{FILEPATH}}: "
+            f"${{FILENAME}} gives the name of the file alone"
+            for f in files if "${FILEPATH}" in project.read_text(f, "replace")]
 
 
 def _solid(r, file):

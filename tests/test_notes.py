@@ -130,6 +130,7 @@ DECISION = '[[decision]]\nfindings = ["DRC-a-1"]\n'
     ('[[note]]\ntitle = "a"\n', 'note 1 ("a") has no severity'),
     ('[[note]]\nseverity = "high"\n', "note 1 has no title"),
     ('[[note]]\ntitle = " "\nseverity = "high"\n', "has no title"),
+    ('[[note]]\ntitle = "\\u200b"\nseverity = "high"\n', "has no title"),             # a sign without a width
     ("[[note]]\ntitle = 3\nseverity = 'high'\n", "title must be a text in quotes"),
     (NOTE + 'sevrity = "high"\n', "sevrity is not known (known: id, status, severity, title"),
     (NOTE + 'status = "done"\n', "status 'done' is not known, use open or fixed"),
@@ -155,6 +156,8 @@ DECISION = '[[decision]]\nfindings = ["DRC-a-1"]\n'
     ("[check]\ncapacitor_distance = 0\n", "capacitor_distance must be more than 0"),
     (DECISION + 'decision = "accept"\nby = "x"\n', "decision 1 accepts DRC-a-1 without a reason"),
     (DECISION + 'decision = "accept"\nreason = "x"\nby = ""\n', "decision 1 accepts DRC-a-1 without saying by whom"),
+    (DECISION + 'decision = "accept"\nreason = "x"\nby = "\\u2060 \\u00ad"\n', "without saying by whom"),
+    (DECISION + 'decision = "accept"\nreason = "\\u200b"\nby = "x"\n', "without a reason"),
     (DECISION, "decision 1 does not say whether to accept or to fix"),
     (DECISION + 'decision = "ignore"\n', "decision 'ignore' is not known, use accept or fix"),
     ('[[decision]]\ndecision = "fix"\n', "decision 1 names no findings"),
@@ -162,6 +165,7 @@ DECISION = '[[decision]]\nfindings = ["DRC-a-1"]\n'
     ((DECISION + 'decision = "fix"\n') * 2, "DRC-a-1 is decided more than once"),
     (NOTE + 'id = "A1"\n' + NOTE.replace("Reg", "Other reg") + 'id = "A1"\n',
      'two notes have the id A1: "Regulator pinout wrong" and "Other regulator'),
+    (NOTE + 'id = "A\\u0001"\n' + NOTE + 'id = "A\\u0002"\n', "two notes have the id A\ufffd"),        # one in the page
     ("[[note]\n", "is not valid TOML"), ("x = " + "[" * 100_000, "is not valid TOML"),
     ("format = " + "9" * 5000, "is not valid TOML"),
     ('[[note]]\ntitle = "10 µF"\n'.encode("latin-1"), "is not saved as UTF-8"),

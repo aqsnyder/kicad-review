@@ -432,9 +432,12 @@ def test_a_comparison_that_kicad_left_out_is_an_error(fake):
 
 
 def test_the_folder_of_the_project_is_not_in_a_report(fake, tmp_path):
-    """KiCad writes the whole path for the variable ${FILEPATH} in a text."""
-    k = fake(checks(report=json.dumps({"text": f"See {tmp_path / 'project' / 'x.kicad_sch'}"})))
-    assert k.erc(k.root) == {"text": "See x.kicad_sch"}
+    """KiCad writes the whole path for the variable ${FILEPATH} in a text, and in a label, so in the name of a net too."""
+    path = tmp_path / "project" / "x.kicad_sch"
+    k = fake(checks(report=json.dumps({"text": f"See {path}", "net": f"/{path.as_posix().replace('/', '{slash}')}"})))
+    assert k.erc(k.root)["text"] == "See x.kicad_sch"
+    if os.sep == "/":                                                           # how KiCad names it on Windows is not known
+        assert k.erc(k.root)["net"] == "/x.kicad_sch"
 
 
 def test_half_a_letter_in_a_report_is_no_reason_to_stop(fake):

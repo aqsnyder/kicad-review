@@ -91,7 +91,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 350px; min-height: 0
   overflow: hidden;
   border-radius: 5px; background: var(--hud); font: 11px var(--mono); text-overflow: ellipsis; white-space: nowrap;
     pointer-events: none; }
-.measure { bottom: auto; top: 44px; font-size: 13px; color: var(--lit); }
+.measure { grid-row: 2; bottom: auto; top: 6px; font-size: 13px; color: var(--lit); }         /* row 2: below the buttons */
 .simple { position: absolute; right: 8px; bottom: 8px; padding: 3px 8px; border-radius: 5px; background: var(--hud);
   font-size: 11px; color: var(--warn); }
 .readout:empty, .measure:empty { display: none; }
@@ -149,14 +149,14 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 350px; min-height: 0
 .between { stroke: var(--lit); stroke-width: 1.5; stroke-dasharray: 5 4; }
 .tag rect { fill: var(--hud); stroke: var(--lit); }
 .tag text { font: 600 12px var(--mono); fill: var(--lit); }
-.menu { position: absolute; z-index: 5; top: 40px; left: 8px; max-height: calc(100% - 56px); overflow: auto;
+.menu { position: absolute; grid-row: 2; z-index: 5; top: 3px; left: 8px; max-height: calc(100% - 19px); overflow: auto;
   padding: 8px 10px;
   border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35); }
 .menu h4 { margin: 6px 0 2px; }
 .layer-row { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
-.layer-row label { flex: 1; min-width: 120px; max-width: 240px; margin-left: -3px; padding-left: 3px; overflow: hidden;
-  text-overflow: ellipsis; white-space: nowrap; }
+.layer-row label { flex: 1; min-width: 120px; max-width: 240px; margin: -3px 0 -3px -3px; padding: 3px 0 3px 3px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layer-row button { padding: 0 6px; font-size: 11px; }
 .layer-row.top label { font-weight: 700; }
 .swatch { display: inline-block; width: 11px; height: 11px; margin: 0 6px 0 4px; border-radius: 3px; vertical-align: -1px; }
@@ -332,6 +332,7 @@ textarea.copy { width: 100%; font: 12px var(--mono); }
 .act { display: grid; gap: 2px; width: 100%; padding: 8px 12px; text-align: left; white-space: normal; }
 .act span { color: var(--muted); }
 .two { padding: 8px 0; border-top: 1px solid var(--border); }
+.two dl { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
 #toast { position: fixed; z-index: 60; left: 50%; bottom: calc(var(--about) + 18px); display: flex; align-items: center;
   gap: 12px; width: max-content; max-width: min(640px, 92vw); padding: 9px 14px; overflow-wrap: anywhere;
   transform: translateX(-50%); border: 1px solid var(--primary); border-radius: 8px; background: var(--surface);

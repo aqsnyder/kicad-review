@@ -444,6 +444,14 @@ def test_a_damaged_record_is_no_answer(tiny, damage):
         status(tiny)
 
 
+def test_a_sheet_on_another_drive_of_windows_is_looked_for_there(tiny):
+    """There is no way to it from the folder of the project, so its whole path is in the record."""
+    file = recorded(tiny).record / "summary.json"
+    text = file.read_text(encoding="utf-8").replace('"tiny.kicad_sch"', '"Q:/blocks/psu.kicad_sch"')
+    file.write_text(text, encoding="utf-8")
+    assert "Q:/blocks/psu.kicad_sch is not there" in status(tiny)[1]
+
+
 def test_no_other_computer_is_asked_for_a_file_that_a_record_names(tiny, monkeypatch):
     """Windows tells a foreign server who asks."""
     file, asked, is_file = recorded(tiny).record / "summary.json", [], Path.is_file

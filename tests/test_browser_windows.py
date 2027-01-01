@@ -223,6 +223,34 @@ def test_a_page_of_yesterday_shows_what_the_newest_one_knows(leave, tmp_path):  
         assert state(p, OTHER) == ("accepted", "Seen twice", "Ada") == state(new, OTHER) and badge(p) == badge(new) == "1"
 
 
+def test_an_older_page_says_what_it_lacks_of_the_newest_one(leave, tmp_path):  # noqa: F811
+    """It does not hear of that one before somebody has changed something there. So what a colleague has written would not
+    be in the file that is saved here."""
+    old = leave(built(tmp_path, name="yesterday.html"))
+    new = beside(old, built(tmp_path, by_hand(tmp_path / "bob.toml", "N-bob"), name="today.html"))
+    write(front(old), "Mine")
+    assert "N-bob" in titles(new) and "N-bob" not in titles(old)
+    assert "1 note or decision of its notes file is not in this one" in window_of_saving(old)
+    load(old, tmp_path / "bob.toml")
+    for p in old, front(new):
+        assert "A page that was built later" not in window_of_saving(p) and {"N-bob", "Mine"} <= {*titles(p)}
+
+
+def test_save_without_a_change_takes_nothing_back(leave, tmp_path):  # noqa: F811
+    """Not even if another window has changed the note, or deleted it, since the form was opened."""
+    one = leave(built(tmp_path))
+    two = beside(one, tmp_path / "sample_review.html")
+    for act, now in (lambda: change(two, NOTE, text="2 A"), "2 A"), (lambda: delete(two, NOTE), ""):
+        choose(front(one), NOTE)
+        one.click("#about >> text=Edit")
+        front(two)
+        act()
+        front(one).wait_for_function(
+            "([id, now]) => (window.kicadReview.findings.find(f => f.id === id)?.text || '') === now", arg=[NOTE, now])
+        one.click("dialog footer >> text=Save")
+        assert (words(one) if now else titles(one)) == (now or []) and "two places" not in window_of_saving(one)
+
+
 def test_a_question_is_open_in_every_window(leave, tmp_path):  # noqa: F811
     """Also in that of an older page, which was built with the words that were changed and changed back since."""
     path = built(tmp_path, fuse(tmp_path), name="monday.html")

@@ -53,11 +53,12 @@ in the page. Many Linux systems refuse `pip install` outside a virtual environme
 `pipx install` in its place.
 
 KiCad 9, 10 and 11 are supported (tested with 9.0.9, 10.0.9 and 11.0.0 RC1). The tool uses the `kicad-cli` of
-`--kicad-cli`, else of the setting `KICAD_CLI`, else the one on the PATH, else the newest that is installed. An older
-KiCad does not open the files of a newer one, so it must be at least the version the design was saved with.
+`--kicad-cli`, else of the environment variable `KICAD_CLI`, else the one on the PATH, else the newest that is installed.
+An older KiCad does not open the files of a newer one, so it must be at least the version the design was saved with.
 
 If the command is not found, Python's folder of commands is not on the PATH: `python3 -P -m kicad_review` does the same,
-on Windows `python -P -m kicad_review`. (`-P` keeps Python from running files of the folder you are in.)
+on Windows `python -P -m kicad_review`. (`-P` keeps Python from running files of the folder you are in.) After
+`pipx install` it is `pipx ensurepath` that helps.
 
 ## Use
 
@@ -90,7 +91,7 @@ Commit the record and the notes file. The page can be made again at any time, so
 |---|---|
 | 0 | Everything that is needed was checked, and nothing blocks. |
 | 1 | At least one finding blocks: a finding of severity high that nobody has signed off, or a study that failed, never ran or is out of date. |
-| 2 | Something that is needed could not be checked: KiCad was not found, a sheet is missing, a report is about another board, or a file of the design was saved while the check was running. One line on stderr says what. |
+| 2 | Something that is needed could not be checked: KiCad was not found, a sheet is missing, a report is about another board, or a file of the design was saved while the check was running. One line on stderr says what. This code also comes if something blocks as well. |
 
 Errors of KiCad's rules block, warnings do not. Some things always block, whatever the project file says about them: a
 connection that is not routed, a short circuit, a pin on another net than in the schematic, a part that is missing on
@@ -108,9 +109,9 @@ only says that the board can be read.
 ## Notes and sign-off
 
 Press **Note** in the page, click on a pin, a track or a place, and write. A finding or a note that may stay as it is
-gets signed off with **Accept**, your name and the reason; **To be fixed** keeps a finding in the way until it is gone.
-Your browser keeps what you write. **Save** gives you the file `<board>.review.toml`: put it beside the board and commit
-it. The next page and the next `check` read it, on any computer:
+gets signed off with **Accept**, your name and the reason. **To be fixed** says that it will be repaired: a finding that
+blocks goes on blocking until it is gone. Your browser keeps what you write. **Save** gives you the file
+`<board>.review.toml`: put it beside the board and commit it. The next page and the next `check` read it, on any computer:
 
 ```toml
 [check]
@@ -140,12 +141,15 @@ Several people can work on the notes, and who wrote a note stands beside it. Som
 and sends the notes file back; **Save** also takes such a file in. What came from the file and what you wrote are joined:
 of two versions of a note or a sign-off the newer one is taken. If both of you have changed the same one, or if something
 is deleted in the file, the page shows both versions and keeps yours until you choose. After a `git pull`, build the page
-again before you save, because the saved file takes the place of the one beside the board. If two branches have both
-changed it, let the page join them, not git: `kicad-review guide` tells how.
+again before you save, because the saved file takes the place of the one beside the board. Where both of you have changed
+the same one, the new page uses that of the notes file, and yours waits behind **Save**, "changed in two places". If two
+branches have both changed the file, let the page join them, not git: `kicad-review guide` tells how.
 
 **Save** can also give you the page with the notes in it (`tag-board_review_with_notes.html`). Whoever gets that one sees
-all of them as settled and only their own as not saved. `build` does not write over a page that holds such notes before
-they are in the notes file. And **Save** gives you the open findings as text for a GitHub issue.
+all of them as settled and only their own as not saved. What you have changed or deleted in the page can still be read in
+that file by somebody who looks into it. If that must not be, save the notes file, build again and send the new page.
+`build` does not write over a page that holds such notes before they are in the notes file. And **Save** gives you the
+open findings as text for a GitHub issue.
 
 ## In a GitHub workflow
 

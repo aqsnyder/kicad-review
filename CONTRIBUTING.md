@@ -14,7 +14,7 @@ Tests that need KiCad or a browser are skipped where there is none, and `-rs` sa
 Python 3.11 to 3.14, on Windows and macOS, in Chromium, a few also in Firefox and in WebKit (the engine of Safari), in
 KiCad's own images of version 9, 10 and 11, and with KiCad 10 on Windows.
 
-| Setting | What it does |
+| Environment variable | What it does |
 |---|---|
 | `KICAD_CLI` | The kicad-cli to test with. KiCad's demo projects are expected beside it. |
 | `KICAD_REVIEW_DEMOS` | Another folder with KiCad's demo projects. |

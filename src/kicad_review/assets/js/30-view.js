@@ -253,6 +253,13 @@ class View {
       const step = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 300 : 1);
       this.zoom(Math.exp(-clamp(step, -400, 400) * (e.ctrlKey ? 0.01 : 0.0015)), ...spot(e));
     }, {passive: false});
+    let scale = 1;                                      // and in Safari on a Mac as a gesture, else the whole page grows
+    pane.addEventListener("gesturestart", e => { e.preventDefault(); scale = 1; });
+    pane.addEventListener("gesturechange", e => {
+      e.preventDefault();
+      if (!down.size) this.zoom(e.scale / scale, ...spot(e));     // fingers on a screen are in `down`
+      scale = e.scale;
+    });
     pane.addEventListener("keydown", e => {
       const step = {ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60]}[e.key];
       if (step) this.pan(...step);

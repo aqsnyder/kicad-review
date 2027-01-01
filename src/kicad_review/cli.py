@@ -15,6 +15,7 @@ import argparse
 import errno
 import json
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -57,7 +58,10 @@ def _command(name, args, options, *more):
     for option in options:
         value = getattr(args, option)
         words += ["--" + option.replace("_", "-"), *([] if value is True else [value])] if value else []
-    return (subprocess.list2cmdline if os.name == "nt" else shlex.join)([*words, *more])
+    if os.name != "nt":
+        return shlex.join([*words, *more])
+    line = [subprocess.list2cmdline([word]) for word in (*words, *more)]
+    return " ".join(f'"{word}"' if re.search(r"[&|^();,%]", word) and '"' not in word else word for word in line)
 
 
 def _print(data):
@@ -178,9 +182,10 @@ def _parser():
             p.set_defaults(drc="", erc="")
         variant(p, "review")
         p.add_argument("--kicad-cli", default="", metavar="FILE",
-                       help="KiCad's kicad-cli (default: KICAD_CLI, else the newest found)")
+                       help="KiCad's kicad-cli (default: that of the environment variable KICAD_CLI, else the one on the "
+                            "PATH, else the newest that is installed)")
         p.add_argument("--no-kicad", action="store_true",
-                       help="do without KiCad: simplified drawings, and no rule checks of its own")
+                       help="do without KiCad: simplified drawings, and none of KiCad's rule checks")
         p.add_argument("--json", action="store_true", help="print the result as JSON")
 
     p = command("build", build, "make the HTML page")
@@ -261,7 +266,8 @@ def _run(argv):
         if argv[:1] == ["init-notes"]:
             raise ReviewError("init-notes is gone: write notes in the page and save them there, or see kicad-review guide")
         if "--strict" in argv:
-            raise ReviewError("--strict is gone: --need names what must have been checked, such as --need drc,erc,physics")
+            raise ReviewError("--strict is gone: a finding of severity medium never blocks. Set its rule to error in "
+                              "KiCad, or write a note of severity high")
         args = _parser().parse_args(argv)
         with redirect_stdout(_Printable(sys.stdout)), redirect_stderr(_Printable(sys.stderr)), _stoppable():
             code = args.run(args)

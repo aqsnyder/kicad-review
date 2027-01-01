@@ -176,7 +176,8 @@ def _load(path):
             make(was)
         if not isinstance(was["variant"], str):
             raise ValueError
-        if not _follows(was) or any(Path(file).anchor for file in _sums(was)):      # a whole path is never written here
+        # A whole path is only here for a sheet on another drive of Windows, such as N:/blocks/psu.kicad_sch.
+        if not _follows(was) or any(Path(file).anchor[:1] in ("/", "\\") for file in _sums(was)):
             raise ValueError
         for file in _sums(was):                         # can a file have this name?
             if any(len(name) > 255 for name in Path(file).parts):
@@ -380,5 +381,5 @@ def _list(texts):
 
 
 def _line(text):
-    """A text of the project in one line of Markdown. It can be neither HTML nor a link."""
-    return " ".join(str(text).split()).replace("<", "&lt;").replace("](", "]\\(")
+    """A text of the project in one line of Markdown. It can be neither HTML nor a link, nor say where "[x]" leads to."""
+    return " ".join(str(text).split()).replace("<", "&lt;").replace("](", "]\\(").replace("]:", "]\\:")

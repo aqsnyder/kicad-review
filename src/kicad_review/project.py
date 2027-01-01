@@ -75,7 +75,7 @@ def no_link(path, more=""):
 
 def find(target, variant=""):
     """The project of a file or folder. A ReviewError if there is none, or more than one."""
-    target = Path(target).expanduser()
+    target = Path(os.path.expanduser(target))           # which leaves ~nobody as it is
     if not target.exists():
         raise ReviewError(f"{target} does not exist")
     if target.is_dir():
@@ -83,6 +83,10 @@ def find(target, variant=""):
     if target.suffix not in KINDS:
         raise ReviewError(f"{target.name} is not a KiCad project, board or schematic ({', '.join(KINDS)})")
     folder, name = target.parent, target.stem
+    with suppress(OSError, StopIteration):              # Windows and macOS also find board.kicad_pcb as BOARD.kicad_pcb
+        names = os.listdir(folder)
+        if target.name not in names:
+            name = Path(next(n for n in names if n.casefold() == target.name.casefold())).stem
     if target.suffix == ".kicad_sch" and not any((folder / (name + k)).is_file() for k in KINDS[:2]):
         pros = sorted(folder.glob("*.kicad_pro"))       # a sheet below the root sheet: its project is meant
         if len(pros) == 1:
@@ -188,7 +192,7 @@ def foreign(path, folder):
 
 def write_files(files):
     """Write files, {path: bytes}. If one of them cannot be written to its end, all of them stay as they were."""
-    new = {path: path.with_name(f"kicad-review-{uuid.uuid4().hex}.new") for path in files}
+    new = {path: path.with_name(f"kicad-review-{uuid.uuid4().hex[:8]}.new") for path in files}
     try:
         for path, data in files.items():
             path.parent.mkdir(parents=True, exist_ok=True)
