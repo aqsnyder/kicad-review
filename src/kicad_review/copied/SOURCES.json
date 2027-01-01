@@ -1,0 +1,18 @@
+[
+  {
+    "file": "kicad_physics/board.py",
+    "repository": "https://github.com/aqsnyder/kicad-physics",
+    "path": "src/kicad_physics/board.py",
+    "version": "0.2.0",
+    "commit": "372a31729697d43a710b6a305f32715601cdae96",
+    "sha256": "90be08815fe8a549a766fe665164ff437dea8561b848e2ff25cd77f331864c92"
+  },
+  {
+    "file": "kicad_physics/sexpr.py",
+    "repository": "https://github.com/aqsnyder/kicad-physics",
+    "path": "src/kicad_physics/sexpr.py",
+    "version": "0.2.0",
+    "commit": "372a31729697d43a710b6a305f32715601cdae96",
+    "sha256": "0827df2bcbecb26732f2fab62656c13efda371334bac29ea32b3ba2d7a7814b2"
+  }
+]
