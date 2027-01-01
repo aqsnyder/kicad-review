@@ -1,45 +1,31 @@
 ---
 name: kicad-review
-description: Inspect any KiCad 9, 10, or 11 project and build an interactive offline HTML design review workbench with cross-probed schematic, PCB layout, 3D board view, animated electricity/signal flow, and integrated kicad-spice and kicad-physics study records. Use when reviewing a KiCad board, auditing layout/DFM/thermal/silkscreen issues, or preparing pre-fab review notes.
+description: Review a KiCad 9, 10 or 11 design before it is ordered. Answers whether anything still blocks a release (KiCad's rule checks, study results, notes and sign-offs), looks up parts, pins and nets as JSON, compares two versions, and makes one offline HTML page with the linked schematic, board, 3D view and findings. Use when someone asks to review, check, sign off or compare a KiCad board or schematic, or asks what is connected to what in one.
 ---
 
-# kicad-review Skill
+# kicad-review
 
-Use `kicad-review` to inspect KiCad boards and generate a self-contained HTML review workbench that opens in any browser (zero external CDNs, pure Python 3.11+ stdlib).
-
-## Prerequisites
-
-Install once from GitHub (or editable local checkout):
+Install it once, with Python 3.11 or newer. The rule checks and KiCad's drawings need a `kicad-cli` of KiCad 9, 10 or 11.
 
 ```bash
-pip install "kicad-review[images] @ git+https://github.com/aqsnyder/kicad-review.git"
+pip install "kicad-review[images] @ https://github.com/aqsnyder/kicad-review/archive/refs/heads/main.zip"
 ```
 
-Verify installation:
+Run `kicad-review guide` first and follow it: it has the order of work, what blocks a release, the notes file and what
+to do when something is refused. In short, with BOARD as the project's folder or one of its files:
 
 ```bash
-kicad-review --version
-kicad-review guide
+kicad-review status BOARD                  # is the last answer still right? runs nothing
+kicad-review check BOARD --no-record       # the answer: exit code 0 nothing blocks, 1 blocked, 2 not checked
+kicad-review inspect BOARD --part U3       # a part: its pins with their nets, and what was found about it
+kicad-review inspect BOARD --net VBUS      # a net: its pins with what they do, its tracks, vias and zones
+kicad-review inspect BOARD --since v1.0    # what has changed since a git revision or a folder
+kicad-review build BOARD -o review.html    # the page for people (--since v1.0 also compares)
 ```
 
-## Workflow
-
-1. **Inspect the project first (fast, structured JSON):**
-   ```bash
-   kicad-review inspect <path-to-board-or-dir> --json
-   ```
-   This returns the board stackup, sheet list, net list, footprint/track/via counts, `kicad-spice` and `kicad-physics` study status + SHA-256 freshness, and built-in pre-fab sanity check findings.
-
-2. **Run pre-fab sanity checks:**
-   ```bash
-   kicad-review check <path-to-board-or-dir> --json
-   ```
-
-3. **Optionally record review findings in `<board>.review.toml`:**
-   Use `kicad-review init-notes <board>` or write `[[finding]]` blocks with `title`, `severity` (`high`/`med`/`low`), `tag`, `summary`, `action`, `refs`, `nets`, `x`, `y`, `side`.
-
-4. **Build the interactive side-by-side HTML workbench:**
-   ```bash
-   kicad-review build <path-to-board-or-dir> -o <output.html>
-   ```
-   Pass `--render` if `kicad-cli` is available and you want freshly raytraced top/bottom 3D PNGs embedded alongside the built-in interactive 3D board viewer.
+- All of it is short text. `--json` gives data for a program: with `--part` or `--net` it is short as well, for a whole
+  design or a whole `check` it can be a megabyte.
+- `inspect` runs no rule checks: never report "no errors" from it.
+- Report exit code 2 as "not checked", never as passed.
+- Write what you found as `[[note]]` in `<board>.review.toml`. Leave signing off (`decision = "accept"`) to the person
+  who answers for the design.

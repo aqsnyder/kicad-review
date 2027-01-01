@@ -1,25 +1,116 @@
 name: tests
-
 on:
   push:
     branches: [main]
   pull_request:
-
 permissions:
   contents: read
-
 jobs:
   tests:
-    name: Python ${{ matrix.python }}
-    runs-on: ubuntu-latest
+    name: Python ${{ matrix.python }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.11", "3.12", "3.13", "3.14"]
+        os: [ubuntu]
+        python: ["3.11", "3.12", "3.14"]
+        include:
+          - {os: windows, python: "3.13"}
+          - {os: macos, python: "3.13"}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install -e ".[test]"
-      - run: pytest -q -rs
+      - run: pip install ".[test]"
+      - run: pytest -q -rs          # what needs KiCad or a browser skips itself here, the jobs below run it
+
+  browser:
+    name: The page in ${{ matrix.browser }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {browser: chromium, tests: "tests/test_browser*.py"}
+          - {browser: firefox, tests: tests/test_browser_any.py}        # can a reviewer work there?
+          - {browser: webkit, tests: tests/test_browser_any.py}         # the engine of Safari
+    env:
+      KICAD_REVIEW_REQUIRE_BROWSER: "1"
+      KICAD_REVIEW_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install ".[test,browser]"
+      - run: playwright install --with-deps ${{ matrix.browser }}
+      - run: pytest -q -rs ${{ matrix.tests }}
+
+  kicad:
+    name: KiCad ${{ matrix.kicad }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Move the last tag to "11.0" when KiCad 11 is released.
+        kicad: ["9.0", "10.0", "11.0.0-rc1"]
+    container:
+      image: kicad/kicad:${{ matrix.kicad }}
+      options: --user root
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The tests fail here, instead of skipping, when KiCad, its demo boards, a study tool or the browser is missing.
+      KICAD_REVIEW_REQUIRE_KICAD: "1"
+      KICAD_REVIEW_REQUIRE_BROWSER: "1"
+      KICAD_REVIEW_CHROMIUM: /usr/bin/chromium
+    steps:
+      - name: Tools the KiCad image lacks
+        run: |
+          apt-get update
+          apt-get install --yes --no-install-recommends git python3-venv python3-pip ca-certificates chromium ngspice
+          kicad-cli version
+      - uses: actions/checkout@v7
+      - name: Install
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install ".[test,browser]"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: The study tools, whose own status is compared with what the page says
+        run: |
+          pip install "kicad-physics @ git+https://github.com/aqsnyder/kicad-physics@372a31729697d43a710b6a305f32715601cdae96"
+          # without its dependencies, because it asks for the newest kicad-physics
+          pip install --no-deps \
+            "kicad-spice @ git+https://github.com/aqsnyder/kicad-spice@4daf7fee07ca58d43d23eb42534f424b6ecf752a"
+      - name: Every demo project of this KiCad, compared with KiCad itself
+        run: python -m pytest -q -rs --ignore-glob='tests/test_browser*.py'     # these have a job of their own
+
+  windows:
+    name: KiCad 10 on Windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      KICAD_REVIEW_REQUIRE_KICAD: kicad         # the study tools are tested above
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: choco install kicad --version 10.0.9 --yes --no-progress
+      - run: pip install ".[test]"
+      - name: As a person uses it, without any setting
+        run: |
+          kicad-review build tests/data/tiny -o tiny_review.html
+          kicad-review check tests/data/tiny --no-record
+      - name: The tests that go the whole way through KiCad
+        run: |
+          export KICAD_CLI="$PROGRAMFILES\KiCad\10.0\bin\kicad-cli.exe"
+          pytest -q -rs tests/test_gate_kicad.py tests/test_pages_kicad.py tests/test_solid_kicad.py

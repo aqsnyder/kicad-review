@@ -6,4 +6,4 @@ build/
 .pytest_cache/
 .venv/
 *.review.html
-*_review.html
+*_review*.html

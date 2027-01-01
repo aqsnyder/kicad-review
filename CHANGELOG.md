@@ -1,32 +1,105 @@
 # Changelog
 
-Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - Unreleased
 
-Found by running ten boards of one project through 0.1.0 and holding every page against KiCad 10's own drawings.
-
-### Fixed
-- Every command stopped with a `ValueError` at the first slotted hole, `(drill oval 0.6 1.7)`. Slots are now read by both sides and drawn as slots.
-- **Board outline:** a file that holds several boards showed one of them. Cut-outs, outlines drawn inside a footprint, circles, polygons and KiCad 10's rounded rectangles are read too, all of them have walls in 3D, and an arc that bulges beyond its end points counts for the board's size.
-- **Silkscreen:** texts and references are drawn in their real size, on the right side of their anchor point. References that stand on a Fab layer are no longer shown as printed, and count as hidden in the check.
-- A part on the back took over the silkscreen drawing of the first part of the same name on the front, unmirrored.
-- A pad without an angle in the file stands at 0 on the board, not at its part's angle.
-- **Schematic:** a symbol with several units or body styles was drawn with all of them on top of each other. Each unit now shows its own pins and KiCad's letter (`U1H`). Hidden pins, pin names and pin numbers stay hidden.
-- Sheets have the page numbers that KiCad prints on them, instead of their order in the file.
-- Texts, text boxes, references, values, pin names and net labels keep their size, angle, alignment, color and border. A label at 180 degrees runs to the left, a capacitor's value stands beside it and not across it.
-- Tables, pictures, circles, arcs, curves and rule areas on a sheet were left out, so that a cover page had no board views and a revision history no rows. Lines, fills and boxes keep their own color, width and dashes. A box around parts is still drawn as the page's blue frame.
-- Only parts that aren't fitted are crossed out. Test pads, mounting holes and solder jumpers were too, because they are left out of the BOM.
-- `${REVISION}` in a title block that says `${REVISION}`, and `${CURRENT_DATE}`, are filled in.
-- **Flow:** nets are sorted by whole words, so that `PWR_EN`, `VBAT_SENSE` and `SWCLK` are signals.
-- **3D:** contacts that belong to the board (edge fingers, test pads: left out of the BOM and without a model) are flat instead of a connector's body. Models of KiCad's own library are found where KiCad is installed or where `KICAD10_3DMODEL_DIR` points.
-- Studies without a limit say "no limit set" instead of "≤ ?".
+Rebuilt around one idea: KiCad draws and judges, kicad-review links, collects and remembers.
 
 ### Added
-- Finding "Block diagram not drawn yet" for the architecture page of kicad-project-template that still holds the template's note.
+
+- `kicad-review check` runs KiCad's design and electrical rule checks itself, with the comparison of board and
+  schematic, reads the studies and the notes, and gives one answer: exit code 0 nothing blocks, 1 something blocks, 2
+  something that is needed was not checked. `--need` says what is needed. Rules that the project has switched off are
+  named, and those that no board can do without, such as the one for missing connections, block. So do custom rules and
+  net classes that let two nets touch, and a file with custom rules that KiCad 9 or 10 has not read because of a mistake
+  in it. The pins that the project lets be joined although KiCad usually calls that a conflict are named.
+- A record of every check in `<board>.review/`, with the checksums of all files that went into it, and `kicad-review
+  status`, which says without running anything whether that answer is still right, and whether it was asked for all that
+  the notes file asks for now. Line ends, which git changes between Windows and other systems, do not count.
+- Sign-off: a finding is accepted with a name and a reason, in the page or in the notes file, and stays accepted, on
+  every run of KiCad, as long as it is about the same parts, fitted or not as they were then, the same pins, nets and
+  places, and says the same numbers.
+- Notes of several people: what is in the notes file, in the file of a colleague and in the page is joined, also after
+  the page was built anew or in several windows. Every note and every sign-off has a history, so the newer version is
+  taken, and what was deleted or opened again does not come back with an older file. That holds for what somebody changes
+  in the file by hand as well. What two people have changed at the same time is shown side by side, and nothing is thrown
+  away unasked.
+- The page shows KiCad's own drawing of every sheet and board layer and KiCad's own 3D models, and draws the keep-out
+  areas and the zones without copper, which KiCad's drawings leave out. Without KiCad it shows a simplified drawing and
+  says so. A click on a bus, on its label or on a net class flag of an area lights all its nets. In 3D, parts that are
+  not fitted, also in a design variant, are only outlines.
+- Findings are grouped by kind, can be filtered and stepped through with the keyboard, and each leads to its place.
+- Checks for what KiCad does not say, or only in one version or as a warning, each listed in `kicad-review guide`:
+  parts, references, pins and nets that are not the same on the board and in the schematic, zones that were never filled,
+  supply pins without a capacitor near them, parts beside the board, parts that only their value or a field calls not
+  fitted, text variables without a value, the example texts of the project template, and more.
+- The numbers, limits and pictures of kicad-physics and kicad-spice studies, with whether they are out of date. Where
+  a SPICE model is not there to tell, as one that its maker lets nobody pass on, that is said.
+- `--since` compares the design with a git revision or another folder: connections, parts, placement, copper, board,
+  rules and sheets. It works with every version of KiCad. `build` shows the changes in the page, `inspect` gives them
+  as text or as JSON, and `build --json` says how many they are.
+- A ruler that measures between two places and from edge to edge of two pieces of copper.
+- A project can come from anybody: no program that it or its git settings name is run, nothing is written to where a
+  link in it leads, names in it give no orders to the terminal, and files that would never end are refused.
+- A run that is stopped, by Ctrl+C, a time limit or a cancelled job, ends KiCad and leaves the project as it was. The
+  page and the record are written whole or not at all, and keep their rights.
+- Design variants of KiCad 10 and newer (`--variant`), each with a page, a parts list and a record of its own. Its name
+  stands beside that of the board. The answer names the variants that were not looked at, and says what was only
+  checked for the default one. KiCad 11 also runs its design rules for the variant.
+- The pin maps of KiCad 11, with which a symbol fits footprints whose pads are numbered in another way.
+- `inspect` tells about single parts and nets (`--part`, `--net`, with a star for the rest of a name): every pin with its
+  name, its type and its net, and what was found about them. It names what may have been meant if the design has no such
+  part or net.
+- Printing, or saving as PDF: what blocks, what would block but was signed off, and all notes in full, the other
+  findings and sign-offs by kind, each with its first three, and the parts list. The parts list has the parts and the
+  fields of KiCad's own one, and parts that differ in any field share no line. It is also there as a CSV file with every
+  field, whole or as it is filtered.
+- Links into the page: `#ref=U3`, `#net=/CM5/SDA`, `#finding=...`, `#sheet=/CH2/`. "Copy link" in a finding gives one.
+- Tests with every demo project of KiCad 9, 10 and 11 on GitHub, compared with KiCad's own answers, and tests of the
+  page in a browser.
 
 ### Changed
-- `build` puts a net's tracks in order in a fraction of the time: 12 s instead of 22 s for a 12-layer board with 270 parts.
+
+- The notes file has a new form (`[[note]]`, `[[decision]]`, `[check]`, `[board]`, `[versions]`). Files of 0.1 are still
+  read. A word in it that the tool does not know is an error.
+- `check` no longer passes when something could not be read or checked, or when a file of the design was saved while it
+  was running. Rules, notes or settings of studies that are a link to nothing, as with a submodule that is not checked
+  out, are refused.
+- Net names are KiCad's own, from its netlist, so every wire that touches a pin has the net KiCad gives it.
+- Sheets have the page numbers that the KiCad in use prints on them, also those of an older file, and a sheet that is
+  used several times is there once for each use.
+- The page cannot reach the network: its own security policy forbids every request.
+
+### Removed
+
+- The animated current flow and the made-up 3D bodies: they showed things nobody had calculated or measured.
+- The checks for part numbers, logos and revisions on the silkscreen, which mostly raised false alarms, and the search
+  for photos of the board.
+- `check --strict` (`--need` says it better) and `init-notes` (the page writes the notes file).
+- `build --render`, `--no-renders`, `--no-spice` and `--no-physics`, and `inspect --drc`: the page has KiCad's own 3D
+  models and every study, and findings are the business of `build` and `check`.
+
+### Fixed
+
+- A board with a slotted hole stopped the tool, a board saved by KiCad 11 was read as empty, and round or curved
+  outlines, cut-outs, several boards in one file, edge connectors, custom pads and turned texts were missing or in the
+  wrong place.
+- A wire on a sheet often led to no net or to a wrong one on the board.
+- The units of a symbol were drawn on top of each other, and tables, pictures, curves, hidden pins and the size of
+  texts on a sheet were wrong or missing.
+- Test pads, mounting holes and jumpers were crossed out as not fitted because they are not in the parts list, and
+  references that stand on another layer than the silkscreen counted as printed.
+- `check` ended with OK although studies had failed, a board could not be read, or a note had a severity that it did
+  not know.
+- Notes written in the page were lost when it was closed, and a saved notes file held copies of the tool's own
+  findings.
+- Text from a design or a notes file could run as a script in the page, and the page held folder names of the computer
+  that made it.
+- `-o` wrote over any file, the board included. Now it writes only over an older page of this tool, and not if that
+  holds notes that are not in the notes file.
 
 ## [0.1.0] - 2026-12-28
 

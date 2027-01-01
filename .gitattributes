@@ -1,0 +1,2 @@
+# The hashes in the test records are made from the files as they are.
+tests/data/** -text

@@ -4,17 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kicad-review"
-version = "0.1.0"
-description = "Interactive side-by-side design review workbench for KiCad 9, 10 and 11 projects: cross-probed schematic, PCB layout, 3D board view, signal/current flow, and integrated kicad-spice and kicad-physics study records."
+version = "0.2.0"
+description = "Review a KiCad 9, 10 or 11 design before it is ordered: one offline page with its sheets, board, 3D view, rule checks, study results and notes, all linked, and one answer whether anything still stands in the way."
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Aaron Snyder" }]
 license = "MIT"
 license-files = ["LICENSE"]
-keywords = [
-    "kicad", "eda", "pcb", "schematic", "design-review", "cross-probe",
-    "3d-viewer", "spice", "physics", "dfm",
-]
+keywords = ["kicad", "eda", "pcb", "schematic", "design-review", "drc", "erc", "sign-off", "cross-probe"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
@@ -29,13 +26,12 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
 ]
-# Zero mandatory runtime dependencies: pure Python 3.11+ standard library so
-# any user, CI runner, or AI agent environment can install and run instantly.
-dependencies = []
+dependencies = []                   # Python's own library is enough
 
 [project.optional-dependencies]
-images = ["Pillow>=10"]
-test = ["pytest>=7"]
+images = ["Pillow>=10"]             # makes the pictures of studies smaller in the page
+test = ["pytest>=7", "Pillow>=10"]
+browser = ["playwright>=1.40"]      # for the tests of the page
 
 [project.urls]
 Homepage = "https://github.com/aqsnyder/kicad-review"
@@ -51,7 +47,7 @@ kicad-review = "kicad_review.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-kicad_review = ["guide.md", "assets/*.html"]
+kicad_review = ["guide.md", "assets/*.html", "assets/*.css", "assets/js/*.js", "copied/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
