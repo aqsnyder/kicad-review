@@ -186,7 +186,8 @@ def test_a_question_shows_what_is_different(leave, tmp_path):  # noqa: F811
         change(one, name, text="Move it")
     assert "another version of 2 notes or decisions" in load(p, send(bob, tmp_path, "bob"))
     p.click("#toast >> text=Look")
-    (fuse1, fuse2), (edge1, edge2) = (x.locator("dd").all_inner_texts() for x in p.locator("dialog section").all())
+    shown = {x.locator("h3").inner_text(): x.locator("dd").all_inner_texts() for x in p.locator("dialog section").all()}
+    (fuse1, fuse2), (edge1, edge2) = shown["Which fuse?"], shown["Too near to the edge"]
     assert "About R1" in fuse1 and "About U1" in fuse2
     assert "Placed at x " in edge1 and "Placed" not in edge2
 

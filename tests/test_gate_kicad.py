@@ -31,6 +31,7 @@ def check(tiny, capsys):
     def run(*options):
         code = cli.main(["check", str(tiny), "--json", *options])
         out, err = capsys.readouterr()
+        print(err)                                          # what was not checked, and why: pytest shows it if a test fails
         return code, json.loads(out) if out else {}, err
     return run
 
