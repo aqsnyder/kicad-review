@@ -1,0 +1,100 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T21:23:43Z",
+ "board": {
+  "file": "multichannel_mixer-unrouted.kicad_pcb",
+  "sha256": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+  "format": "20241030 (KiCad 8.99)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "multichannel_mixer-unrouted.physics.toml",
+  "sha256": "dec80ce82e7851623b910f6e80fe06c2357fff6947cbb85953ee4baf8900fb2b"
+ },
+ "command": "kicad-physics rails multichannel_mixer-unrouted.kicad_pcb",
+ "check": "rails",
+ "solver": "built in: the copper as a resistor network, solved directly (SciPy)",
+ "status": "fail",
+ "rails": [
+  {
+   "name": "12 V to the first amplifier",
+   "max_drop_mV": 50.0,
+   "net": "+12V",
+   "current_A": 0.2,
+   "temp_C": 25.0,
+   "plating_um": 20.0,
+   "mesh_mm": 0.25,
+   "sources": ["J5:1"],
+   "status": "open",
+   "detail": "no copper on +12V from J5:1 to IC1:8: the board's copper does not join them. Is the net routed, and are the pours filled and saved?"
+  },
+  {
+   "name": "12 V from C39 to its amplifier",
+   "max_drop_mV": 5.0,
+   "net": "+12V",
+   "current_A": 0.01,
+   "temp_C": 25.0,
+   "plating_um": 20.0,
+   "mesh_mm": 0.25,
+   "sources": ["C39:2"],
+   "drop_mV": 0.021,
+   "loss_mW": 0.0,
+   "nodes": 1694,
+   "R_mOhm": 2.0817,
+   "loads": [
+    {
+     "pads": "IC5:8",
+     "A": 0.01,
+     "drop_mV": 0.021
+    }
+   ],
+   "peak_A_mm2": 0.9,
+   "peak_at": {
+    "layer": "B.Cu",
+    "x": 98.25,
+    "y": 85.25
+   },
+   "via_max_A": 0.0,
+   "via_at": {
+    "x": 98.6,
+    "y": 86.2
+   },
+   "vias_carrying": 0,
+   "vias": [
+    {
+     "x": 98.6,
+     "y": 86.2,
+     "hole_mm": 0.6,
+     "A": 0.0
+    }
+   ],
+   "shares": {
+    "from": [
+     {
+      "pad": "C39:2",
+      "A": 0.01
+     }
+    ],
+    "to": [
+     {
+      "pad": "IC5:8",
+      "A": 0.01
+     }
+    ]
+   },
+   "mesh_check": {
+    "mesh_mm": 0.5,
+    "drop_mV": 0.018,
+    "moved_pct": -13.9
+   },
+   "notes": ["the drop moves 14 % between a 0.5 mm and a 0.25 mm grid: the copper has detail that grid does not settle. Set mesh = 0.125 for this rail"],
+   "over": [],
+   "status": "ok",
+   "plot": "rail2_12_V_from_C39_to_its_amplifier.png"
+  }
+ ]
+}

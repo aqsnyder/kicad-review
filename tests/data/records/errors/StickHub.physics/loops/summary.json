@@ -1,0 +1,72 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T22:29:42Z",
+ "board": {
+  "file": "StickHub.kicad_pcb",
+  "sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+  "format": "20250907 (KiCad 9.99)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "StickHub.physics.toml",
+  "sha256": "44f9c37f2e66b99fcacd7baff12f905adaa944fb7d2568923605a64b39bccc5a"
+ },
+ "command": "kicad-physics loops StickHub.kicad_pcb",
+ "check": "loops",
+ "solver": "FastHenry",
+ "status": "fail",
+ "loops": [
+  {
+   "name": "No path",
+   "port": "U2:1-8",
+   "path": [],
+   "freq_Hz": 10000000.0,
+   "max_nH": 2,
+   "status": "error",
+   "detail": "the loop needs a 'path' entry"
+  },
+  {
+   "name": "Unknown part",
+   "port": "U2:1-8",
+   "path": ["C99:2-1"],
+   "freq_Hz": 10000000.0,
+   "max_nH": 2,
+   "status": "open",
+   "detail": "no part C99 on the board"
+  },
+  {
+   "name": "Not closed",
+   "port": "U2:1-8",
+   "path": ["C10:2-1"],
+   "freq_Hz": 10000000.0,
+   "max_nH": 2,
+   "status": "open",
+   "detail": "C10 pad 1 is on +3.3V but the next step starts at U2 pad 1 on VIN: the steps don't form a loop"
+  }
+ ],
+ "couplings": [
+  {
+   "name": "no such loop",
+   "from": "Unknown part",
+   "to": "Not there",
+   "max_nH": null,
+   "max_mV": null,
+   "status": "error",
+   "detail": "`to` names 'Not there', which is not the name of any [[loop]] (there are: 'No path', 'Unknown part', 'Not closed')"
+  },
+  {
+   "name": "broken loop",
+   "from": "Unknown part",
+   "to": "No path",
+   "max_nH": 0.01,
+   "max_mV": null,
+   "freq_Hz": 10000000.0,
+   "status": "error",
+   "detail": "a loop it names needs a 'path' entry"
+  }
+ ]
+}

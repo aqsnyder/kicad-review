@@ -1,0 +1,135 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T22:57:20Z",
+ "board": {
+  "file": "StickHub.kicad_pcb",
+  "sha256": "1c5e92e491de176d7823382f81a8d7b83f854c69b7a20980ef804c0ef008f888",
+  "format": "20250907 (KiCad 9.99)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "StickHub.physics.toml",
+  "sha256": "423a24bd84e35deee94a1ff541ea34f3ea65263ee0c3ae889afbbe4e7c564806"
+ },
+ "command": "kicad-physics loops StickHub.kicad_pcb",
+ "check": "loops",
+ "solver": "FastHenry",
+ "status": "fail",
+ "loops": [
+  {
+   "name": "Cap",
+   "port": "U2:1-8",
+   "path": ["C21:2-1"],
+   "freq_Hz": 10000000.0,
+   "max_nH": 1,
+   "filaments": 1271,
+   "nets": ["GND", "VIN"],
+   "margin_mm": 4.0,
+   "mesh_mm": 0.5,
+   "notes": [],
+   "margin_check": {
+    "margin_mm": 7.0,
+    "L_nH": 1.63,
+    "moved_pct": -0.2,
+    "area_mm2": 5.05,
+    "area_moved_pct": 5.2
+   },
+   "L_nH": 1.64,
+   "R_mOhm": 10.2,
+   "area_mm2": 4.8,
+   "area_flat_mm2": 2.44,
+   "area_standing_mm2": 4.13,
+   "over": ["max_nH"],
+   "status": "over",
+   "plot": "loop1_Cap.png",
+   "model": "inputs/loop1_Cap.inp"
+  },
+  {
+   "name": "New loop",
+   "port": "U2:3-8",
+   "path": ["C21:2-1"],
+   "freq_Hz": 10000000.0,
+   "max_nH": null,
+   "filaments": 1271,
+   "nets": ["GND", "VIN"],
+   "margin_mm": 4.0,
+   "mesh_mm": 0.5,
+   "notes": [],
+   "margin_check": {
+    "margin_mm": 7.0,
+    "L_nH": 1.51,
+    "moved_pct": -0.3,
+    "area_mm2": 6.46,
+    "area_moved_pct": 4.1
+   },
+   "L_nH": 1.52,
+   "R_mOhm": 7.5,
+   "area_mm2": 6.21,
+   "area_flat_mm2": 4.3,
+   "area_standing_mm2": 4.47,
+   "over": [],
+   "status": "ok",
+   "plot": "loop2_New_loop.png",
+   "model": "inputs/loop2_New_loop.inp"
+  }
+ ],
+ "couplings": [
+  {
+   "name": "One into two",
+   "from": "Cap",
+   "to": "New loop",
+   "max_nH": 1,
+   "max_mV": null,
+   "freq_Hz": 10000000.0,
+   "filaments": 1277,
+   "nets": ["GND", "VIN"],
+   "mesh_mm": 0.5,
+   "notes": [],
+   "margin_check": {
+    "margins_mm": [7.0, 7.0],
+    "M_nH": 1.66,
+    "moved_pct": -1.0
+   },
+   "margins_mm": [4.0, 4.0],
+   "M_nH": 1.67,
+   "k": 0.976,
+   "shared_mOhm": 9.01,
+   "L_from_nH": 1.72,
+   "L_to_nH": 1.71,
+   "over": ["max_nH"],
+   "status": "over",
+   "plot": "coupling1_One_into_two.png",
+   "model": "inputs/coupling1_One_into_two.inp"
+  }
+ ],
+ "loops_since": {
+  "record": "2026-12-31T22:53:22Z",
+  "board_changed": true,
+  "loops": [
+   {
+    "name": "Cap",
+    "change": "moved",
+    "was_L_nH": 1.64,
+    "was_status": "ok"
+   },
+   {
+    "name": "New loop",
+    "change": "new"
+   }
+  ],
+  "removed": ["Loop goes"],
+  "couplings": [
+   {
+    "name": "One into two",
+    "change": "moved",
+    "was_M_nH": 1.67,
+    "was_status": "ok"
+   }
+  ],
+  "couplings_removed": []
+ }
+}

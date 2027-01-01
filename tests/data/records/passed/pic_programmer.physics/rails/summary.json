@@ -1,0 +1,461 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T21:16:38Z",
+ "board": {
+  "file": "pic_programmer.kicad_pcb",
+  "sha256": "2f5c384a51b06e76b9ea00b149bbe9ae54610117bd216c388ccfa13a89a757a8",
+  "format": "20261031 (KiCad 11.0)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "pic_programmer.physics.toml",
+  "sha256": "7f7fd920ce1fe6d2b6484725d9786c951729b69011a853cbef996f313e172d45"
+ },
+ "command": "kicad-physics rails pic_programmer.kicad_pcb",
+ "check": "rails",
+ "solver": "built in: the copper as a resistor network, solved directly (SciPy)",
+ "status": "ok",
+ "rails": [
+  {
+   "name": "VCC to the logic",
+   "max_drop_mV": 20.0,
+   "max_A_mm2": 60.0,
+   "net": "VCC",
+   "current_A": 0.35,
+   "temp_C": 25.0,
+   "plating_um": 20.0,
+   "mesh_mm": 0.25,
+   "sources": ["U3:3"],
+   "drop_mV": 14.458,
+   "loss_mW": 4.4,
+   "nodes": 3343,
+   "loads": [
+    {
+     "pads": "U2:14",
+     "A": 0.05,
+     "drop_mV": 6.78
+    },
+    {
+     "pads": "U4:5",
+     "A": 0.2,
+     "drop_mV": 14.458
+    },
+    {
+     "pads": "Q3:3",
+     "A": 0.1,
+     "drop_mV": 11.695
+    }
+   ],
+   "peak_A_mm2": 16.0,
+   "peak_at": {
+    "layer": "B.Cu",
+    "x": 111.25,
+    "y": 84.25
+   },
+   "via_max_A": 0.1,
+   "via_at": {
+    "x": 139.065,
+    "y": 87.63
+   },
+   "vias_carrying": 1,
+   "vias": [
+    {
+     "x": 139.065,
+     "y": 87.63,
+     "hole_mm": 0.8,
+     "A": 0.1
+    },
+    {
+     "x": 101.6,
+     "y": 71.12,
+     "hole_mm": 1.1,
+     "A": 0.0
+    },
+    {
+     "x": 118.11,
+     "y": 64.77,
+     "hole_mm": 0.8,
+     "A": 0.0
+    },
+    {
+     "x": 144.78,
+     "y": 97.79,
+     "hole_mm": 0.75,
+     "A": 0.0
+    },
+    {
+     "x": 115.57,
+     "y": 111.76,
+     "hole_mm": 0.8,
+     "A": 0.0
+    }
+   ],
+   "shares": {
+    "from": [
+     {
+      "pad": "U3:3",
+      "A": 0.35
+     }
+    ],
+    "to": [
+     {
+      "pad": "U2:14",
+      "A": 0.05
+     },
+     {
+      "pad": "U4:5",
+      "A": 0.2
+     },
+     {
+      "pad": "Q3:3",
+      "A": 0.1
+     }
+    ]
+   },
+   "mesh_check": {
+    "mesh_mm": 0.5,
+    "drop_mV": 14.414,
+    "moved_pct": -0.3
+   },
+   "fault": {
+    "A": 3.0,
+    "ms": 1.0,
+    "at": "U4:5",
+    "start_C": 25.0,
+    "max_C": 1083.0,
+    "copper": {
+     "layer": "B.Cu",
+     "x": 134.25,
+     "y": 88.25,
+     "A_mm2": 147.9,
+     "end_C": 25,
+     "melts_after_ms": 3812.45
+    },
+    "end_C": 25,
+    "melts": false,
+    "melts_after_ms": 3812.45
+   },
+   "notes": [],
+   "over": [],
+   "status": "ok",
+   "plot": "rail1_VCC_to_the_logic.png"
+  },
+  {
+   "name": "Programming voltage",
+   "max_mOhm": 50.0,
+   "net": "VPP",
+   "current_A": 0.05,
+   "temp_C": 25.0,
+   "plating_um": 20.0,
+   "mesh_mm": 0.25,
+   "sources": ["D10:1"],
+   "drop_mV": 0.246,
+   "loss_mW": 0.01,
+   "nodes": 721,
+   "R_mOhm": 4.9101,
+   "loads": [
+    {
+     "pads": "C3:1",
+     "A": 0.05,
+     "drop_mV": 0.246
+    }
+   ],
+   "peak_A_mm2": 3.1,
+   "peak_at": {
+    "layer": "B.Cu",
+    "x": 136.25,
+    "y": 58.25
+   },
+   "via_max_A": 0.0,
+   "via_at": {
+    "x": 134.112,
+    "y": 62.23
+   },
+   "vias_carrying": 0,
+   "vias": [
+    {
+     "x": 134.112,
+     "y": 62.23,
+     "hole_mm": 0.8,
+     "A": 0.0
+    },
+    {
+     "x": 137.16,
+     "y": 57.15,
+     "hole_mm": 0.8,
+     "A": 0.0
+    },
+    {
+     "x": 145.542,
+     "y": 60.706,
+     "hole_mm": 0.75,
+     "A": 0.0
+    },
+    {
+     "x": 143.002,
+     "y": 49.784,
+     "hole_mm": 0.8,
+     "A": 0.0
+    },
+    {
+     "x": 139.7,
+     "y": 54.61,
+     "hole_mm": 0.8,
+     "A": 0.0
+    }
+   ],
+   "shares": {
+    "from": [
+     {
+      "pad": "D10:1",
+      "A": 0.05
+     }
+    ],
+    "to": [
+     {
+      "pad": "C3:1",
+      "A": 0.05
+     }
+    ]
+   },
+   "mesh_check": {
+    "mesh_mm": 0.5,
+    "drop_mV": 0.252,
+    "moved_pct": 2.7
+   },
+   "notes": [],
+   "over": [],
+   "status": "ok",
+   "plot": "rail2_Programming_voltage.png"
+  }
+ ],
+ "senses": [
+  {
+   "name": "Current into the sockets",
+   "max_error_pct": 5.0,
+   "resistor": "JP1",
+   "mOhm": 100.0,
+   "current_A": 0.2,
+   "ideal_mV": 20.0,
+   "sides": [
+    {
+     "net": "VCC",
+     "tap": "JP1:1",
+     "error_mV": 0.0,
+     "path_mOhm": 45.3847,
+     "rail": {
+      "name": "U3:3 to JP1:1",
+      "net": "VCC",
+      "current_A": 0.2,
+      "temp_C": 25.0,
+      "plating_um": 20.0,
+      "mesh_mm": 0.25,
+      "sources": ["U3:3"],
+      "drop_mV": 9.077,
+      "loss_mW": 1.82,
+      "nodes": 3343,
+      "R_mOhm": 45.3847,
+      "loads": [
+       {
+        "pads": "JP1:1",
+        "A": 0.2,
+        "drop_mV": 9.077
+       }
+      ],
+      "peak_A_mm2": 13.1,
+      "peak_at": {
+       "layer": "B.Cu",
+       "x": 135.25,
+       "y": 88.25
+      },
+      "via_max_A": 0.2,
+      "via_at": {
+       "x": 144.78,
+       "y": 97.79
+      },
+      "vias_carrying": 2,
+      "vias": [
+       {
+        "x": 144.78,
+        "y": 97.79,
+        "hole_mm": 0.75,
+        "A": 0.2
+       },
+       {
+        "x": 139.065,
+        "y": 87.63,
+        "hole_mm": 0.8,
+        "A": 0.2
+       },
+       {
+        "x": 101.6,
+        "y": 71.12,
+        "hole_mm": 1.1,
+        "A": 0.0
+       },
+       {
+        "x": 107.95,
+        "y": 111.887,
+        "hole_mm": 0.8,
+        "A": 0.0
+       },
+       {
+        "x": 107.95,
+        "y": 125.095,
+        "hole_mm": 0.8,
+        "A": 0.0
+       }
+      ],
+      "shares": {
+       "from": [
+        {
+         "pad": "U3:3",
+         "A": 0.2
+        }
+       ],
+       "to": [
+        {
+         "pad": "JP1:1",
+         "A": 0.2
+        }
+       ]
+      },
+      "mesh_check": {
+       "mesh_mm": 0.5,
+       "drop_mV": 9.04,
+       "moved_pct": -0.4
+      },
+      "notes": [],
+      "over": [],
+      "status": "ok",
+      "plot": "sense1a_Current_into_the_sockets.png"
+     },
+     "plot": "sense1a_Current_into_the_sockets.png"
+    },
+    {
+     "net": "/pic_sockets/VCC_PIC",
+     "tap": "JP1:2",
+     "error_mV": 0.0,
+     "path_mOhm": 40.869,
+     "rail": {
+      "name": "JP1:2 to C6:1",
+      "net": "/pic_sockets/VCC_PIC",
+      "current_A": 0.2,
+      "temp_C": 25.0,
+      "plating_um": 20.0,
+      "mesh_mm": 0.25,
+      "sources": ["JP1:2"],
+      "drop_mV": 8.174,
+      "loss_mW": 1.63,
+      "nodes": 4122,
+      "R_mOhm": 40.869,
+      "loads": [
+       {
+        "pads": "C6:1",
+        "A": 0.2,
+        "drop_mV": 8.174
+       }
+      ],
+      "peak_A_mm2": 15.0,
+      "peak_at": {
+       "layer": "B.Cu",
+       "x": 149.25,
+       "y": 99.75
+      },
+      "via_max_A": 0.12,
+      "via_at": {
+       "x": 186.69,
+       "y": 109.22
+      },
+      "vias_carrying": 2,
+      "vias": [
+       {
+        "x": 186.69,
+        "y": 109.22,
+        "hole_mm": 0.8,
+        "A": 0.12
+       },
+       {
+        "x": 147.955,
+        "y": 102.235,
+        "hole_mm": 0.8,
+        "A": 0.12
+       },
+       {
+        "x": 196.85,
+        "y": 112.395,
+        "hole_mm": 0.8,
+        "A": 0.0
+       },
+       {
+        "x": 190.5,
+        "y": 71.12,
+        "hole_mm": 1.0,
+        "A": 0.0
+       },
+       {
+        "x": 142.24,
+        "y": 97.79,
+        "hole_mm": 0.75,
+        "A": 0.0
+       }
+      ],
+      "shares": {
+       "from": [
+        {
+         "pad": "JP1:2",
+         "A": 0.2
+        }
+       ],
+       "to": [
+        {
+         "pad": "C6:1",
+         "A": 0.2
+        }
+       ]
+      },
+      "mesh_check": {
+       "mesh_mm": 0.5,
+       "drop_mV": 8.128,
+       "moved_pct": -0.6
+      },
+      "notes": [],
+      "over": [],
+      "status": "ok",
+      "plot": "sense1b_Current_into_the_sockets.png"
+     },
+     "plot": "sense1b_Current_into_the_sockets.png"
+    }
+   ],
+   "error_mV": 0.0,
+   "error_pct": 0.0,
+   "reads_as_mOhm": 100.0,
+   "notes": ["the tap at JP1:1 leaves from the pad of JP1 itself, so no copper is counted on that side. Where on the pad it leaves is not modelled", "the tap at JP1:2 leaves from the pad of JP1 itself, so no copper is counted on that side. Where on the pad it leaves is not modelled"],
+   "over": [],
+   "status": "ok"
+  }
+ ],
+ "rails_since": {
+  "record": "2026-12-31T21:08:28Z",
+  "board_changed": false,
+  "rails": [
+   {
+    "name": "VCC to the logic",
+    "change": "same",
+    "was_drop_mV": 14.458,
+    "was_status": "ok"
+   },
+   {
+    "name": "Programming voltage",
+    "change": "same",
+    "was_drop_mV": 0.246,
+    "was_status": "ok"
+   }
+  ],
+  "removed": []
+ }
+}

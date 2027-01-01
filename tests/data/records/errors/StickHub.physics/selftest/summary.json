@@ -1,0 +1,30 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T22:29:40Z",
+ "board": {
+  "file": "StickHub.kicad_pcb",
+  "sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+  "format": "20250907 (KiCad 9.99)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "StickHub.physics.toml",
+  "sha256": "44f9c37f2e66b99fcacd7baff12f905adaa944fb7d2568923605a64b39bccc5a"
+ },
+ "command": "kicad-physics selftest StickHub.kicad_pcb",
+ "check": "selftest",
+ "status": "ok",
+ "selftest": {
+  "nets_checked": 45,
+  "split": [],
+  "copper_without_pads": 0,
+  "drc_report": false,
+  "notes": [],
+  "status": "ok",
+  "plot": "copper.png"
+ }
+}

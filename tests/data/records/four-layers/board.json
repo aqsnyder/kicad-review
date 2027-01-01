@@ -1,0 +1,15 @@
+{
+ "copper": ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
+ "parts": {},
+ "tracks": [],
+ "nets": [
+  "+3.3V",
+  "/AN3",
+  "/QSPI_CLK",
+  "/TCLK",
+  "/XTAL",
+  "/inout_user/CTS2{slash}CANH",
+  "GND",
+  "Net-(U201A-E)"
+ ]
+}

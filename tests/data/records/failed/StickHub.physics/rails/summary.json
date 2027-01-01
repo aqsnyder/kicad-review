@@ -1,0 +1,430 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T20:33:41Z",
+ "board": {
+  "file": "StickHub.kicad_pcb",
+  "sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+  "format": "20250907 (KiCad 9.99)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "StickHub.physics.toml",
+  "sha256": "5b28fbf16bb612e64ac08db83a750ea90aa523d98ae101549d54309f19c2b855"
+ },
+ "command": "kicad-physics rails StickHub.kicad_pcb",
+ "check": "rails",
+ "solver": "built in: the copper as a resistor network, solved directly (SciPy)",
+ "status": "fail",
+ "rails": [
+  {
+   "name": "VBUS plug to jumper",
+   "max_drop_mV": 3.0,
+   "max_mOhm": 1.0,
+   "net": "Net-(J1-Pin_1)",
+   "current_A": 2.0,
+   "temp_C": 25.0,
+   "plating_um": 20.0,
+   "mesh_mm": 0.25,
+   "sources": ["J1:1"],
+   "drop_mV": 10.183,
+   "loss_mW": 20.36,
+   "nodes": 375,
+   "R_mOhm": 5.0913,
+   "loads": [
+    {
+     "pads": "JP1:1",
+     "A": 2.0,
+     "drop_mV": 10.183
+    }
+   ],
+   "peak_A_mm2": 112.3,
+   "peak_at": {
+    "layer": "B.Cu",
+    "x": 156.25,
+    "y": 107.25
+   },
+   "via_max_A": 2.0,
+   "via_at": {
+    "x": 154.5,
+    "y": 108.5
+   },
+   "vias_carrying": 1,
+   "vias": [
+    {
+     "x": 154.5,
+     "y": 108.5,
+     "hole_mm": 0.4,
+     "A": 2.0
+    }
+   ],
+   "shares": {
+    "from": [
+     {
+      "pad": "J1:1",
+      "A": 2.0
+     }
+    ],
+    "to": [
+     {
+      "pad": "JP1:1",
+      "A": 2.0
+     }
+    ]
+   },
+   "mesh_check": {
+    "mesh_mm": 0.5,
+    "drop_mV": 10.072,
+    "moved_pct": -1.1
+   },
+   "fault": {
+    "A": 40.0,
+    "ms": 500.0,
+    "at": "JP1:1",
+    "start_C": 25.0,
+    "max_C": 1083.0,
+    "copper": {
+     "layer": "B.Cu",
+     "x": 156.25,
+     "y": 107.25,
+     "A_mm2": 2245.1,
+     "end_C": 1083,
+     "melts_after_ms": 16.54
+    },
+    "via": {
+     "x": 154.5,
+     "y": 108.5,
+     "hole_mm": 0.4,
+     "A": 40.0,
+     "A_mm2": 1515.8,
+     "end_C": 1083,
+     "melts_after_ms": 36.28
+    },
+    "end_C": 1083,
+    "melts": true,
+    "melts_after_ms": 16.54
+   },
+   "notes": [],
+   "over": ["a fault of 40 A melts the hardest-worked copper after 16.5 ms, and it lasts 500 ms", "drop 10.2 mV, limit 3", "resistance 5.09 mΩ, limit 1"],
+   "status": "over",
+   "plot": "rail1_VBUS_plug_to_jumper.png"
+  },
+  {
+   "name": "5V to four ports",
+   "max_drop_mV": 5.0,
+   "max_A_mm2": 30.0,
+   "max_via_A": 3.0,
+   "net": "+5V",
+   "current_A": 1.9,
+   "temp_C": 25.0,
+   "plating_um": 20.0,
+   "mesh_mm": 0.25,
+   "sources": ["U2:5"],
+   "drop_mV": 36.459,
+   "loss_mW": 50.49,
+   "nodes": 1331,
+   "loads": [
+    {
+     "pads": "J2:1",
+     "A": 0.5,
+     "drop_mV": 6.997
+    },
+    {
+     "pads": "J3:1",
+     "A": 0.5,
+     "drop_mV": 29.644
+    },
+    {
+     "pads": "J4:1",
+     "A": 0.5,
+     "drop_mV": 35.164
+    },
+    {
+     "pads": "J7:1",
+     "A": 0.4,
+     "drop_mV": 36.459
+    }
+   ],
+   "peak_A_mm2": 107.1,
+   "peak_at": {
+    "layer": "F.Cu",
+    "x": 152.75,
+    "y": 106.75
+   },
+   "via_max_A": 1.9,
+   "via_at": {
+    "x": 153.71,
+    "y": 107.99
+   },
+   "vias_carrying": 3,
+   "vias": [
+    {
+     "x": 153.71,
+     "y": 107.99,
+     "hole_mm": 0.4,
+     "A": 1.9
+    },
+    {
+     "x": 149.95,
+     "y": 108.05,
+     "hole_mm": 0.3,
+     "A": 1.4
+    },
+    {
+     "x": 148.3,
+     "y": 108.05,
+     "hole_mm": 0.3,
+     "A": 1.4
+    },
+    {
+     "x": 153.08,
+     "y": 91.45,
+     "hole_mm": 0.4,
+     "A": 0.0
+    },
+    {
+     "x": 150.1,
+     "y": 87.05,
+     "hole_mm": 0.4,
+     "A": 0.0
+    }
+   ],
+   "shares": {
+    "from": [
+     {
+      "pad": "U2:5",
+      "A": 1.9
+     }
+    ],
+    "to": [
+     {
+      "pad": "J2:1",
+      "A": 0.5
+     },
+     {
+      "pad": "J3:1",
+      "A": 0.5
+     },
+     {
+      "pad": "J4:1",
+      "A": 0.5
+     },
+     {
+      "pad": "J7:1",
+      "A": 0.4
+     }
+    ]
+   },
+   "mesh_check": {
+    "mesh_mm": 0.5,
+    "drop_mV": 36.096,
+    "moved_pct": -1.0
+   },
+   "notes": [],
+   "over": ["drop 36.5 mV, limit 5", "peak current density 107 A/mm², limit 30"],
+   "status": "over",
+   "plot": "rail2_5V_to_four_ports.png"
+  },
+  {
+   "name": "3V3 no limit set",
+   "net": "+3.3V",
+   "current_A": 0.1,
+   "temp_C": 25.0,
+   "plating_um": 20.0,
+   "mesh_mm": 0.25,
+   "sources": ["U1:15"],
+   "drop_mV": 0.173,
+   "loss_mW": 0.02,
+   "nodes": 440,
+   "R_mOhm": 1.7316,
+   "loads": [
+    {
+     "pads": "C8:1",
+     "A": 0.1,
+     "drop_mV": 0.173
+    }
+   ],
+   "peak_A_mm2": 15.2,
+   "peak_at": {
+    "layer": "B.Cu",
+    "x": 155.25,
+    "y": 101.25
+   },
+   "shares": {
+    "from": [
+     {
+      "pad": "U1:15",
+      "A": 0.1
+     }
+    ],
+    "to": [
+     {
+      "pad": "C8:1",
+      "A": 0.1
+     }
+    ]
+   },
+   "mesh_check": {
+    "mesh_mm": 0.5,
+    "drop_mV": 0.221,
+    "moved_pct": 27.7
+   },
+   "notes": ["the drop moves 28 % between a 0.5 mm and a 0.25 mm grid: the copper has detail that grid does not settle. Set mesh = 0.125 for this rail"],
+   "over": [],
+   "status": "ok",
+   "plot": "rail3_3V3_no_limit_set.png"
+  },
+  {
+   "name": "Written wrong: two nets",
+   "status": "error",
+   "detail": "a rail is the copper of one net, and these pads are on 2 (+3.3V: C10:1; Net-(J1-Pin_1): J1:1). Write one rail for each net the current passes through"
+  }
+ ],
+ "senses": [
+  {
+   "name": "Current into the hub",
+   "max_error_pct": 1.0,
+   "resistor": "JP1",
+   "mOhm": 5.0,
+   "current_A": 2.0,
+   "ideal_mV": 10.0,
+   "sides": [
+    {
+     "net": "Net-(J1-Pin_1)",
+     "tap": "JP1:1",
+     "error_mV": 0.0,
+     "path_mOhm": 5.0913,
+     "rail": {
+      "name": "J1:1 to JP1:1",
+      "net": "Net-(J1-Pin_1)",
+      "current_A": 2.0,
+      "temp_C": 25.0,
+      "plating_um": 20.0,
+      "mesh_mm": 0.25,
+      "sources": ["J1:1"],
+      "drop_mV": 10.183,
+      "loss_mW": 20.36,
+      "nodes": 375,
+      "R_mOhm": 5.0913,
+      "loads": [
+       {
+        "pads": "JP1:1",
+        "A": 2.0,
+        "drop_mV": 10.183
+       }
+      ],
+      "peak_A_mm2": 112.3,
+      "peak_at": {
+       "layer": "B.Cu",
+       "x": 156.25,
+       "y": 107.25
+      },
+      "via_max_A": 2.0,
+      "via_at": {
+       "x": 154.5,
+       "y": 108.5
+      },
+      "vias_carrying": 1,
+      "vias": [
+       {
+        "x": 154.5,
+        "y": 108.5,
+        "hole_mm": 0.4,
+        "A": 2.0
+       }
+      ],
+      "shares": {
+       "from": [
+        {
+         "pad": "J1:1",
+         "A": 2.0
+        }
+       ],
+       "to": [
+        {
+         "pad": "JP1:1",
+         "A": 2.0
+        }
+       ]
+      },
+      "mesh_check": {
+       "mesh_mm": 0.5,
+       "drop_mV": 10.072,
+       "moved_pct": -1.1
+      },
+      "notes": [],
+      "over": [],
+      "status": "ok",
+      "plot": "sense1a_Current_into_the_hub.png"
+     },
+     "plot": "sense1a_Current_into_the_hub.png"
+    },
+    {
+     "net": "VIN",
+     "tap": "C21:1",
+     "error_mV": 1.1445,
+     "path_mOhm": 3.4354,
+     "rail": {
+      "name": "JP1:2 to U2:1",
+      "net": "VIN",
+      "current_A": 2.0,
+      "temp_C": 25.0,
+      "plating_um": 20.0,
+      "mesh_mm": 0.25,
+      "sources": ["JP1:2"],
+      "drop_mV": 6.871,
+      "loss_mW": 13.74,
+      "nodes": 163,
+      "R_mOhm": 3.4354,
+      "loads": [
+       {
+        "pads": "U2:1",
+        "A": 2.0,
+        "drop_mV": 6.871
+       }
+      ],
+      "peak_A_mm2": 228.6,
+      "peak_at": {
+       "layer": "B.Cu",
+       "x": 155.25,
+       "y": 104.25
+      },
+      "shares": {
+       "from": [
+        {
+         "pad": "JP1:2",
+         "A": 2.0
+        }
+       ],
+       "to": [
+        {
+         "pad": "U2:1",
+         "A": 2.0
+        }
+       ]
+      },
+      "mesh_check": {
+       "mesh_mm": 0.5,
+       "drop_mV": 6.737,
+       "moved_pct": -1.9
+      },
+      "notes": [],
+      "over": [],
+      "status": "ok",
+      "plot": "sense1b_Current_into_the_hub.png"
+     },
+     "plot": "sense1b_Current_into_the_hub.png"
+    }
+   ],
+   "error_mV": 1.1445,
+   "error_pct": 11.44,
+   "reads_as_mOhm": 5.5722,
+   "notes": ["the tap at JP1:1 leaves from the pad of JP1 itself, so no copper is counted on that side. Where on the pad it leaves is not modelled"],
+   "over": ["the copper adds 11.4 % to the reading, limit 1"],
+   "status": "over"
+  }
+ ]
+}

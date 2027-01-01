@@ -1,0 +1,83 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T21:23:41Z",
+ "board": {
+  "file": "multichannel_mixer-unrouted.kicad_pcb",
+  "sha256": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+  "format": "20241030 (KiCad 8.99)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "multichannel_mixer-unrouted.physics.toml",
+  "sha256": "dec80ce82e7851623b910f6e80fe06c2357fff6947cbb85953ee4baf8900fb2b"
+ },
+ "command": "kicad-physics selftest multichannel_mixer-unrouted.kicad_pcb",
+ "check": "selftest",
+ "status": "fail",
+ "selftest": {
+  "nets_checked": 79,
+  "split": [
+   {
+    "net": "+12V",
+    "pads": 12,
+    "pieces": [
+     ["C39.2", "IC5.8"],
+     ["C3.2"],
+     ["C12.2"],
+     ["C21.2"],
+     ["C30.2"],
+     ["IC1.8"],
+     ["IC2.8"],
+     ["IC3.8"],
+     ["IC4.8"],
+     ["J5.1"],
+     ["R1.2"]
+    ],
+    "unrouted": null
+   },
+   {
+    "net": "/CH1/OUT",
+    "pads": 6,
+    "pieces": [
+     ["C13.2"],
+     ["C22.2"],
+     ["C31.2"],
+     ["C40.2"],
+     ["IC1.2"],
+     ["R3.1"]
+    ],
+    "unrouted": null
+   },
+   {
+    "net": "GND",
+    "pads": 28,
+    "pieces": [
+     ["C1.2", "C2.2", "C3.1", "C11.1", "C12.1", "C30.1", "C38.1", "C39.1", "IC1.4", "IC2.4", "IC4.4", "IC5.4", "J1.R", "J1.S", "J5.2", "J5.3", "J6.S", "J7.R", "J7.S", "J8.R", "J8.S", "J9.R", "J9.S", "R2.1"],
+     ["C20.1"],
+     ["C21.1"],
+     ["C29.1"],
+     ["IC3.4"]
+    ],
+    "unrouted": "listed"
+   },
+   {
+    "net": "Net-(C10-Pad1)",
+    "pads": 2,
+    "pieces": [
+     ["C10.1"],
+     ["RV3.2"]
+    ],
+    "unrouted": null
+   }
+  ],
+  "copper_without_pads": 7,
+  "drc_report": false,
+  "notes": ["the board has no stackup saved in it: copper layers are spread evenly over 1.6 mm and taken as 35 um thick"],
+  "status": "fail",
+  "plot": "copper.png"
+ }
+}

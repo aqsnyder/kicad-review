@@ -1,0 +1,129 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T21:16:42Z",
+ "board": {
+  "file": "pic_programmer.kicad_pcb",
+  "sha256": "2f5c384a51b06e76b9ea00b149bbe9ae54610117bd216c388ccfa13a89a757a8",
+  "format": "20261031 (KiCad 11.0)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "pic_programmer.physics.toml",
+  "sha256": "7f7fd920ce1fe6d2b6484725d9786c951729b69011a853cbef996f313e172d45"
+ },
+ "command": "kicad-physics returns pic_programmer.kicad_pcb",
+ "check": "returns",
+ "status": "ok",
+ "returns": {
+  "status": "ok",
+  "track_mm": 354.8,
+  "off_mm": 117.6,
+  "layers": [
+   {
+    "layer": "F.Cu",
+    "planes": ["B.Cu"],
+    "track_mm": 354.8,
+    "off_mm": 117.6
+   }
+  ],
+  "planes": [
+   {
+    "layer": "B.Cu",
+    "net": "GND",
+    "pieces": 2,
+    "mm2": 10612.9
+   }
+  ],
+  "findings": [
+   {
+    "kind": "gap",
+    "net": "VCC",
+    "layer": "F.Cu",
+    "x": 110.49,
+    "y": 121.92,
+    "run_mm": 1.52,
+    "what": "over a gap in GND on B.Cu",
+    "way_mm": 75.0,
+    "n": 4,
+    "accepted": false
+   },
+   {
+    "kind": "gap",
+    "net": "/CLOCK-RB6",
+    "layer": "F.Cu",
+    "x": 193.04,
+    "y": 104.775,
+    "run_mm": 1.52,
+    "what": "over a gap in GND on B.Cu",
+    "way_mm": 63.3,
+    "n": 7,
+    "accepted": true
+   },
+   {
+    "kind": "gap",
+    "net": "Net-(R8-Pad1)",
+    "layer": "F.Cu",
+    "x": 118.577,
+    "y": 116.205,
+    "run_mm": 3.0,
+    "what": "over a gap in GND on B.Cu",
+    "way_mm": 3.0,
+    "n": 12,
+    "accepted": false
+   },
+   {
+    "kind": "off",
+    "net": "/DATA-RB7",
+    "layer": "F.Cu",
+    "x": 201.295,
+    "y": 59.011,
+    "run_mm": 14.93,
+    "what": "off the edge of GND on B.Cu",
+    "n": 17,
+    "accepted": false
+   },
+   {
+    "kind": "off",
+    "net": "/CLOCK-RB6",
+    "layer": "F.Cu",
+    "x": 190.418,
+    "y": 123.743,
+    "run_mm": 5.62,
+    "what": "off the edge of GND on B.Cu",
+    "n": 19,
+    "accepted": true
+   }
+  ],
+  "listed": 18,
+  "accepted": 4,
+  "counts": {
+   "split": 0,
+   "gap": 15,
+   "off": 7,
+   "via": 0
+  },
+  "layer_changes": {
+   "judged": 0
+  },
+  "max_listed": 100,
+  "settings": {
+   "plane_mm2": 50.0,
+   "min_way_mm": 2.0,
+   "min_run_mm": 2.0,
+   "via_reach_mm": 5.0
+  },
+  "notes": ["B.Cu has no plane on a layer next to it, so its 1391 mm of track were not screened"],
+  "plots": ["returns_F_Cu.png"]
+ },
+ "returns_since": {
+  "record": "2026-12-31T21:09:00Z",
+  "board_changed": false,
+  "new": [],
+  "gone": [],
+  "was_listed": 18
+ }
+}

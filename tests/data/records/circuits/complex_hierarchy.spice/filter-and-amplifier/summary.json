@@ -1,0 +1,119 @@
+{
+ "schema": 1,
+ "check": "spice",
+ "tool": {
+  "name": "kicad-spice",
+  "version": "0.1.0.dev0"
+ },
+ "generated": "2026-12-31T21:18:23Z",
+ "schematic": {
+  "file": "complex_hierarchy.kicad_sch",
+  "sha256": "bbf03e7b8fe067991b87ac438161e1b2d896efb69577b9844b12e18070f87293",
+  "files": ["complex_hierarchy.kicad_sch", "ampli_ht.kicad_sch"],
+  "git": null
+ },
+ "sidecar": {
+  "file": "complex_hierarchy.spice.toml",
+  "sha256": "8b19fa3fd4905127f6858aa6b76a74678489d3b984edf7231cdf11d808723244"
+ },
+ "models_sha256": "6cc74ab1f9764defb7ddaff868a60958c4060197cd51cf0181c074a9a369ee0c",
+ "simulator": "ngspice 42",
+ "netlist_tool": "10.0.9",
+ "command": "kicad-spice run complex_hierarchy.kicad_sch",
+ "circuit": "Filter and amplifier",
+ "status": "ok",
+ "passed": true,
+ "parts": ["C201", "C202", "C203", "R201", "R202", "R203", "U201"],
+ "models": {
+  "U201": "LM358N"
+ },
+ "placeholders": {
+  "U201": "two ideal amplifiers with a noisy input, the maker's model is not here yet"
+ },
+ "left_out": {
+  "R211": "no model"
+ },
+ "boundary": ["Net-(R212-Pad2)"],
+ "nodes": {
+  "/ampli_ht_vertical/Vpil_0_3,3V": "n_ampli_ht_vertical_Vpil_0_3_3V",
+  "Net-(C201-Pad2)": "n_Net_C201_Pad2",
+  "Net-(C202-Pad1)": "n_Net_C202_Pad1",
+  "Net-(U201B-+)": "n_Net_U201B",
+  "/ampli_ht_vertical/PIEZO_IN": "n_ampli_ht_vertical_PIEZO_IN",
+  "Net-(R212-Pad2)": "n_Net_R212_Pad2",
+  "Net-(U201A--)": "n_Net_U201A",
+  "-VAA": "n_VAA",
+  "+12V": "n_12V"
+ },
+ "analyses": [
+  {
+   "name": "Bias",
+   "type": "op",
+   "checks": [
+    {
+     "probe": "U201.7",
+     "measure": "v",
+     "min": 0.99,
+     "max": 1.01,
+     "value": 0.999989855,
+     "unit": "V",
+     "passed": true,
+     "since": "+3172387.1 %"
+    }
+   ],
+   "voltages": {
+    "U201.7": 0.999989855
+   }
+  },
+  {
+   "name": "Noise",
+   "type": "noise",
+   "checks": [
+    {
+     "measure": "onoise_rms",
+     "max": 1e-05,
+     "value": 5.68158527e-06,
+     "unit": "V rms",
+     "passed": true,
+     "since": "same"
+    },
+    {
+     "measure": "inoise_rms",
+     "value": 0.00218462541,
+     "unit": "V rms",
+     "passed": null
+    }
+   ],
+   "onoise_rms": 5.68158527e-06,
+   "inoise_rms": 0.00218462541,
+   "contributors": [
+    {
+     "part": "U201",
+     "onoise_rms": 5.4839703206716855e-06,
+     "share": 0.9316
+    },
+    {
+     "part": "R203",
+     "onoise_rms": 1.328298e-06,
+     "share": 0.0547
+    },
+    {
+     "part": "R202",
+     "onoise_rms": 6.538932e-07,
+     "share": 0.0132
+    },
+    {
+     "part": "R201",
+     "onoise_rms": 1.205412e-07,
+     "share": 0.0005
+    }
+   ],
+   "placeholder_share": 0.9316
+  }
+ ],
+ "since": {
+  "record": "2026-12-31T21:18:03Z",
+  "changed": ["the sidecar"],
+  "moved": 1
+ }
+}

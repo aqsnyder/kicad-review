@@ -1,0 +1,147 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T20:33:56Z",
+ "board": {
+  "file": "StickHub.kicad_pcb",
+  "sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+  "format": "20250907 (KiCad 9.99)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "StickHub.physics.toml",
+  "sha256": "5b28fbf16bb612e64ac08db83a750ea90aa523d98ae101549d54309f19c2b855"
+ },
+ "command": "kicad-physics returns StickHub.kicad_pcb",
+ "check": "returns",
+ "status": "fail",
+ "returns": {
+  "status": "over",
+  "track_mm": 545.9,
+  "off_mm": 294.0,
+  "layers": [
+   {
+    "layer": "F.Cu",
+    "planes": ["B.Cu"],
+    "track_mm": 266.6,
+    "off_mm": 146.1
+   },
+   {
+    "layer": "B.Cu",
+    "planes": ["F.Cu"],
+    "track_mm": 279.3,
+    "off_mm": 147.9
+   }
+  ],
+  "planes": [
+   {
+    "layer": "F.Cu",
+    "net": "GND",
+    "pieces": 1,
+    "mm2": 265.6
+   },
+   {
+    "layer": "B.Cu",
+    "net": "GND",
+    "pieces": 1,
+    "mm2": 376.4
+   }
+  ],
+  "findings": [
+   {
+    "kind": "gap",
+    "net": "+3.3V",
+    "layer": "B.Cu",
+    "x": 151.847,
+    "y": 101.61,
+    "run_mm": 9.74,
+    "what": "over a gap in GND on F.Cu",
+    "way_mm": 98.8,
+    "n": 1,
+    "accepted": false
+   },
+   {
+    "kind": "gap",
+    "net": "/U7D+",
+    "layer": "F.Cu",
+    "x": 148.306,
+    "y": 91.265,
+    "run_mm": 2.35,
+    "what": "over a gap in GND on B.Cu",
+    "way_mm": 32.7,
+    "n": 2,
+    "accepted": false
+   },
+   {
+    "kind": "gap",
+    "net": "+3.3V",
+    "layer": "B.Cu",
+    "x": 145.622,
+    "y": 91.915,
+    "run_mm": 1.44,
+    "what": "over a gap in GND on F.Cu",
+    "way_mm": 15.4,
+    "n": 11,
+    "accepted": false
+   },
+   {
+    "kind": "off",
+    "net": "+1V8",
+    "layer": "B.Cu",
+    "x": 147.884,
+    "y": 104.356,
+    "run_mm": 11.31,
+    "what": "with no plane near it",
+    "n": 40,
+    "accepted": false
+   },
+   {
+    "kind": "off",
+    "net": "+5V",
+    "layer": "B.Cu",
+    "x": 150.911,
+    "y": 90.106,
+    "run_mm": 10.54,
+    "what": "with no plane near it",
+    "n": 41,
+    "accepted": false
+   },
+   {
+    "kind": "off",
+    "net": "+1V8",
+    "layer": "B.Cu",
+    "x": 152.526,
+    "y": 96.62,
+    "run_mm": 6.49,
+    "what": "off the edge of GND on F.Cu",
+    "n": 45,
+    "accepted": false
+   }
+  ],
+  "listed": 62,
+  "accepted": 0,
+  "counts": {
+   "split": 0,
+   "gap": 38,
+   "off": 24,
+   "via": 0
+  },
+  "layer_changes": {
+   "judged": 29,
+   "median_mm": 1.3,
+   "worst_mm": 3.2
+  },
+  "max_listed": 0,
+  "settings": {
+   "plane_mm2": 50.0,
+   "min_way_mm": 2.0,
+   "min_run_mm": 2.0,
+   "via_reach_mm": 5.0
+  },
+  "notes": [],
+  "plots": ["returns_F_Cu.png", "returns_B_Cu.png"]
+ }
+}

@@ -1,0 +1,30 @@
+# Set another way than when the records before these were made
+[[loop]]
+name = "Cap"
+port = "U2:1-8"
+path = ["C21:2-1"]
+max_nH = 1
+[[loop]]
+name = "New loop"
+port = "U2:3-8"
+path = ["C21:2-1"]
+[[coupling]]
+name = "One into two"
+from = "Cap"
+to = "New loop"
+max_nH = 1
+[returns]
+max_listed = 100
+min_way_mm = 20
+[[line]]
+name = "USB"
+nets = ["/XI"]
+ohm = 50
+allow_pct = 10
+[[line]]
+name = "New line"
+nets = ["/XO"]
+ohm = 50
+allow_pct = 100
+[clearance]
+volts = { VIN = 300 }

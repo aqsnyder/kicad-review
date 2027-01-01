@@ -1,0 +1,655 @@
+What the page says of the studies in the folders beside this file, for test_studies.py. Each text was compared with its
+record. "== folder study: state" begins a study. The reason, the notes and the findings ("severity id | group | title")
+follow it, and then some of its tables: "-- title", the heads of the columns, and the rows with their state before them
+("-" has nothing to judge).
+
+== failed loops: failed
+2 results did not pass: U2 input cap, coupling cap into cap.
+high study-loops-U2-input-cap-overshoot-of-the-switch-node | Loop inductance | U2 input cap: overshoot of the switch node 1.97 V, limit 1 V
+high study-loops-coupling-cap-into-cap-mutual-inductance-M | Loop inductance | coupling cap into cap: mutual inductance M 1.67 nH, limit 0.01 nH
+-- Loops
+     Loop | L (nH) | R (mΩ) | Area (mm²) | Overshoot (V) | Ring (MHz) | Field at 3 m (dBµV/m) | Result
+fail U2 input cap | 1.64 | 10.2 | 4.8 | 1.97 | 277.9 | 5.2 | over the limit: overshoot of the switch node 1.97 V, limit 1 V
+-    U2 input cap, no limit | 1.52 | 7.5 | 6.21 | – | – | – | measured, no limit set
+-- U2 input cap: its limits
+     What | Value | Limit | Result
+ok   Inductance | 1.64 nH | 2 nH | ok
+fail Overshoot of the switch node | 1.97 V | 1 V | over the limit
+ok   Field at 3 m | 5.2 dBµV/m | 20 dBµV/m | ok
+-- U2 input cap: how it was worked out
+     What | Value
+-    Port (the part the loop is opened at) | U2:1-8
+-    Path (parts shorted pad to pad) | C21:2-1
+-    Nets | GND, VIN
+-    Area the current encloses | 4.8 mm²: 2.44 flat on the board, 4.13 standing between the layers
+-    Frequency | 10 MHz
+-    Pours meshed | on a 0.5 mm grid, 4 mm round the loop's pads, 1271 filaments
+-    With 7 mm round the pads | 1.63 nH (-0.2 %), 5.05 mm² (+5.2 %)
+-    Current the switch turns off | 3 A at 500 kHz
+-    Time the current takes to fall | 5 ns
+-    L × dI/dt across the loop | 0.98 V
+-    Capacitance of the switch node | 200 pF
+-    Resistance that damps the ringing | 2.86 Ω
+-    Energy the loop holds | 7.38 nJ, lost at every turn-off
+-    Lost at 500 kHz | 3.69 mW
+-    Field of any harmonic from 63.7 MHz up | 1.81 µV/m at most
+-- Coupling between loops
+     Coupling | From | To | M (nH) | k | Shared R (mΩ) | At the victim (mV) | Result
+fail cap into cap | U2 input cap | U2 input cap, no limit | 1.67 | 0.976 | 9.01 | 1030 | over the limit: mutual inductance M 1.67 nH, limit 0.01 nH
+
+== failed rails: failed
+4 results did not pass: VBUS plug to jumper, 5V to four ports, Written wrong: two nets, sense Current into the hub.
+note 3V3 no limit set: The drop moves 28 % between a 0.5 mm and a 0.25 mm grid: the copper has detail that grid does not settle. Set mesh = 0.125 for this rail.
+note Current into the hub: The tap at JP1:1 leaves from the pad of JP1 itself, so no copper is counted on that side. Where on the pad it leaves is not modelled.
+high study-rails-VBUS-plug-to-jumper-a-fault-of-drop-resistance | Supply rails | VBUS plug to jumper: a fault of 40 A melts the hardest-worked copper after 16.5 ms, and it lasts 500 ms; drop 10.2 mV, limit 3; resistance 5.09 mΩ, limit 1
+high study-rails-5V-to-four-ports-drop-peak-current-density | Supply rails | 5V to four ports: drop 36.5 mV, limit 5; peak current density 107 A/mm², limit 30
+high study-rails-Written-wrong-two-nets-error | Supply rails | Written wrong: two nets: not solved, a rail is the copper of one net, and these pads are on 2 (+3.3V: C10:1; Net-(J1-Pin_1): J1:1)
+high study-rails-sense-Current-into-the-hub-the-copper-adds | Supply rails | sense Current into the hub: the copper adds 11.4 % to the reading, limit 1
+-- Supply rails
+     Rail | Net | Current (A) | Resistance (mΩ) | Drop (mV) | Loss (mW) | Peak (A/mm²) | Largest via (A) | Result
+fail VBUS plug to jumper | Net-(J1-Pin_1) | 2 | 5.0913 | 10.183 | 20.36 | 112.3 | 2 | over the limit: a fault of 40 A melts the hardest-worked copper after 16.5 ms, and it lasts 500 ms; drop 10.2 mV, limit 3; resistance 5.09 mΩ, limit 1
+fail 5V to four ports | +5V | 1.9 | – | 36.459 | 50.49 | 107.1 | 1.9 | over the limit: drop 36.5 mV, limit 5; peak current density 107 A/mm², limit 30
+-    3V3 no limit set | +3.3V | 0.1 | 1.7316 | 0.173 | 0.02 | 15.2 | no via | measured, no limit set
+fail Written wrong: two nets | – | – | – | – | – | – | – | not solved: a rail is the copper of one net, and these pads are on 2 (+3.3V: C10:1; Net-(J1-Pin_1): J1:1). Write one rail for each net the current passes through
+-- VBUS plug to jumper: its limits
+     What | Value | Limit | Result
+fail Drop | 10.183 mV | 3 mV | over the limit
+fail Resistance | 5.0913 mΩ | 1 mΩ | over the limit
+-    Peak current density | 112.3 A/mm² | no limit set | measured
+-    Largest via current | 2 A | no limit set | measured
+-- VBUS plug to jumper: after a fault of 40 A for 500 ms at JP1:1
+     What | Where | Current density (A/mm²) | Starts at (°C) | Ends at (°C) | Limit (°C) | Would melt after (ms)
+fail Hardest-worked copper | B.Cu at 156.25, 107.25 mm | 2245.1 | 25 | 1083 | 1083 | 16.54
+fail Hardest-worked via | hole of 0.4 mm at 154.5, 108.5 mm, 40 A | 1515.8 | 25 | 1083 | 1083 | 36.28
+-- 5V to four ports: its loads
+     Load | Current (A) | Drop (mV)
+fail J2:1 | 0.5 | 6.997
+fail J3:1 | 0.5 | 29.644
+fail J4:1 | 0.5 | 35.164
+fail J7:1 | 0.4 | 36.459
+-- 5V to four ports: its largest vias
+     Via or plated hole at (mm) | Hole (mm) | Current (A)
+-    153.71, 107.99 | 0.4 | 1.9
+-    149.95, 108.05 | 0.3 | 1.4
+-    148.3, 108.05 | 0.3 | 1.4
+-    153.08, 91.45 | 0.4 | 0
+-    150.1, 87.05 | 0.4 | 0
+-- Sense resistors
+     Sense | Resistor | Current (A) | Its own drop (mV) | Copper adds (mV) | Error (%) | Reads as (mΩ) | Result
+fail Current into the hub | JP1, 5 mΩ | 2 | 10 | 1.1445 | +11.44 | 5.5722 | over the limit: the copper adds 11.4 % to the reading, limit 1
+-- Current into the hub: its two sides
+     Net | Tap ends on | All the copper on this side (mΩ) | Of it inside the tap, which adds (mV) | The tap has a pad of its own on
+-    Net-(J1-Pin_1) | JP1:1 | 5.0913 | 0 | –
+-    VIN | C21:1 | 3.4354 | 1.1445 | –
+
+== failed thermal: failed
+3 results did not pass: All ports on, U2 in All ports on, U1 in All ports on.
+note All ports on: The rails were solved with their copper at 25 °C; where it is at the 462 °C found here, copper has 168 % more resistance and makes that much more heat. Set temp_C for the rails and run again.
+high study-thermal-All-ports-on-the-hottest-copper-is-at | Heat | All ports on: the hottest copper is at 461.5 °C, over 100 °C
+high study-thermal-U2-in-All-ports-on | Heat | U2 in All ports on: 460.77 °C, limit 125 °C
+high study-thermal-U1-in-All-ports-on | Heat | U1 in All ports on: 237.14 °C, limit 60 °C
+-- Heat cases
+     Case | Air (°C) | Heat (W) | Hottest (°C) | Rise (K) | Hottest at | Result
+fail All ports on | 40 | 1.45049 | 461.51 | 421.51 | U2:5 on B.Cu | over the limit: the hottest copper is at 461.5 °C, over 100 °C; U1 is at 237.1 °C (its pads), over 60 °C; U2 is at 460.8 °C (its pads), over 125 °C
+ok   Rise limit only | 25 | 0.2 | 71.48 | 46.48 | U1:44 on B.Cu | ok
+-- All ports on: its limits
+     What | Value | Limit | Result
+fail Hottest copper | 461.51 °C | 100 °C | over the limit
+-    Its rise over the air | 421.51 K | no limit set | measured
+-- All ports on: parts with a limit
+     Part | At (°C) | Limit (°C) | Measured at its
+fail U2 | 460.77 | 125 | pads
+fail U1 | 237.14 | 60 | pads
+-- All ports on: where the heat comes from
+     Heat from | Heat (W) | Pads | Its pads (°C) | Hottest of them (°C) | Junction (°C) | Junction to pads (K/W)
+-    U2 | 0.8 | 6 | 410.4 | 461.51 | – | –
+-    U1 | 0.6 | 48 | 195.23 | 237.15 | – | –
+-- All ports on: rails whose loss is in it
+     Rail | Current (A) | Loss (W) | Copper taken at (°C)
+-    5V to four ports | 1.9 | 0.05049 | 25
+
+== failed returns: failed
+4 results did not pass: +3.3V crosses a gap on B.Cu, /U7D+ crosses a gap on F.Cu, +1V8 runs off the plane on B.Cu, +5V runs off the plane on B.Cu.
+high study-returns-+3.3V-crosses-a-gap-on-B.Cu | Return paths | +3.3V crosses a gap on B.Cu: no plane for 9.74 mm, the way round is 98.8 mm at the worst of 2 places; 62 places listed, limit 0
+high study-returns-/U7D+-crosses-a-gap-on-F.Cu | Return paths | /U7D+ crosses a gap on F.Cu: no plane for 2.35 mm, the way round is 32.7 mm; 62 places listed, limit 0
+high study-returns-+1V8-runs-off-the-plane-on-B.Cu | Return paths | +1V8 runs off the plane on B.Cu: no plane for 11.31 mm at the worst of 2 places; 62 places listed, limit 0
+high study-returns-+5V-runs-off-the-plane-on-B.Cu | Return paths | +5V runs off the plane on B.Cu: no plane for 10.54 mm; 62 places listed, limit 0
+-- Return paths
+     What | Value | Limit | Result
+fail Places listed | 62 | 0 | over the limit
+-- Places to look at
+     # | Net | Layer | It | No plane for (mm) | Way round (mm) | Nearest return path (mm) | At (mm) | Accepted
+fail 1 | +3.3V | B.Cu | crosses a gap: over a gap in GND on F.Cu | 9.74 | 98.8 | – | 151.847, 101.61 | no
+fail 2 | /U7D+ | F.Cu | crosses a gap: over a gap in GND on B.Cu | 2.35 | 32.7 | – | 148.306, 91.265 | no
+fail 11 | +3.3V | B.Cu | crosses a gap: over a gap in GND on F.Cu | 1.44 | 15.4 | – | 145.622, 91.915 | no
+fail 40 | +1V8 | B.Cu | runs off the plane: with no plane near it | 11.31 | – | – | 147.884, 104.356 | no
+fail 41 | +5V | B.Cu | runs off the plane: with no plane near it | 10.54 | – | – | 150.911, 90.106 | no
+fail 45 | +1V8 | B.Cu | runs off the plane: off the edge of GND on F.Cu | 6.49 | – | – | 152.526, 96.62 | no
+-- How it was screened
+     What | Value
+-    Places by what they are | crosses a split: 0, crosses a gap: 38, runs off the plane: 24, changes layer with no return path close by: 0
+-    Places accepted in the settings | 0
+-    Track screened | 545.9 mm
+-    Of it with no plane under or over it | 294 mm
+-    Layer changes that need a return path | 29
+-    Distance to the nearest one | 1.3 mm at the median, 3.2 mm at worst
+-    A pour is a plane from | 50 mm²
+-    A gap is listed from | a way round it of 2 mm
+-    A run off the plane is listed from | 2 mm
+-    A layer change is listed from | 5 mm to the nearest return path
+
+== failed impedance: failed
+USB upstream: 284.28 Ω, target 90 Ω; 15.19 mm is off target, 1.87 mm allowed.
+note USB upstream: The stack-up gives the solder mask's thickness and not its permittivity: 3.3 was taken.
+high study-impedance-USB-upstream | Impedance | USB upstream: 284.28 Ω, target 90 Ω; 15.19 mm is off target, 1.87 mm allowed
+-- Lines
+     Line | Target (Ω) | Routed at (Ω) | Length (mm) | Off target (mm) | Allowed (mm) | Result
+fail USB upstream | 90 | 284.28 | 18.7 | 15.19 | 1.87 | over the limit: 284.28 Ω, target 90 Ω; 15.19 mm is off target, 1.87 mm allowed
+-- USB upstream: how it was worked out
+     What | Value
+-    Nets | /D+, /D-
+-    It is | a pair
+-    Target | 90 Ω within 10 %
+-    All of it | 109.33 Ω to 284.28 Ω, 284.28 Ω on the longest stretch
+-    Of it with no plane under or over it | 2.43 mm
+-    Of it at its own holes, which is not judged | 3.5 mm
+-    Vias, not in the numbers | 4
+-    Delay | 70.5 ps along the tracks
+-    Length of each track | /D+ 18.75 mm, /D- 18.65 mm
+-    They differ by | 0.1 mm, 0.6 ps
+-    To meet the target | row 1, the longest stretch that is off it, would need a width of 3.312 mm
+-- USB upstream: its cross-sections
+     # | Layer | Its plane | Width (mm) | Gap (mm) | Pour beside it (mm) | Length (mm) | Impedance (Ω) | Off target (%) | Effective permittivity | Delay (ps/mm)
+fail 1 | F.Cu | B.Cu (GND) 1.51 mm below | 0.15 | apart | – | 3.92 | 284.28 | +215.9 | 2.94 | 5.719
+fail 2 | F.Cu | B.Cu (GND) 1.51 mm below | 0.15 | 0.15 | 0.15 | 1.29 | 109.33 | +21.5 | 2.635 | 5.415
+fail 3 | F.Cu | B.Cu (GND) 1.51 mm below | 0.15 | 0.15 | – | 1.11 | 121.29 | +34.8 | 2.651 | 5.431
+fail 4 | F.Cu | B.Cu (GND) 1.51 mm below | 0.15 | 0.17 | – | 0.89 | 126.88 | +41 | 2.655 | 5.435
+
+== failed clearance: failed
+5 results did not pass: GND to VIN on B.Cu (A6), Net-(J1-Pin_1) to VIN on B.Cu (A6), +5V to VIN on B.Cu (A6), Net-(U2-CAP) to VIN on B.Cu (A6) and 1 more.
+note kicad-physics lists only the tightest place of two nets for each layer and rule. Others that are too close may be hidden behind it, even behind an accepted one.
+high study-clearance-GND-to-VIN-on-B.Cu-A6-at-158-104 | Clearance by voltage | GND to VIN on B.Cu (A6): 0.15 mm, 0.8 mm needed for 300 V
+high study-clearance-Net-J1-Pin_1-to-VIN-on-B.Cu-A6-at-157-106 | Clearance by voltage | Net-(J1-Pin_1) to VIN on B.Cu (A6): 0.15 mm, 0.8 mm needed for 300 V
+high study-clearance-+5V-to-VIN-on-B.Cu-A6-at-156-106 | Clearance by voltage | +5V to VIN on B.Cu (A6): 0.27 mm, 0.8 mm needed for 300 V
+high study-clearance-Net-U2-CAP-to-VIN-on-B.Cu-A6-at-155-106 | Clearance by voltage | Net-(U2-CAP) to VIN on B.Cu (A6): 0.531 mm, 0.8 mm needed for 300 V
+high study-clearance-GND-to-VIN-on-B.Cu-B4-at-155-104 | Clearance by voltage | GND to VIN on B.Cu (B4): 0.15 mm, 0.4 mm needed for 300 V
+-- Nets with a voltage
+     Net | Voltage (V) | Closest copper at another voltage | Apart by (V) | Spacing (mm) | Needs (mm) | Rule | Layer | At (mm) | Result
+fail VIN | 300 | to GND: pad JP1:2 to a pour | 300 | 0.15 | 0.8 | A6, at a pad, bare, up to 3050 m | B.Cu | 158.069, 104.102 | too close in 5 places
+-- Places that are too close
+     # | Between | Apart by (V) | Layer | It is | Spacing (mm) | Needs (mm) | Margin (mm) | Rule | At (mm) | Accepted
+fail 1 | GND and VIN | 300 | B.Cu | a pour to pad JP1:2 | 0.15 | 0.8 | -0.65 | A6, at a pad, bare, up to 3050 m | 158.069, 104.102 | no
+fail 2 | Net-(J1-Pin_1) and VIN | 300 | B.Cu | pad JP1:1 to pad JP1:2, both of JP1 | 0.15 | 0.8 | -0.65 | A6, at a pad, bare, up to 3050 m | 157.3, 105.75 | no
+fail 3 | +5V and VIN | 300 | B.Cu | pad U2:5 to pad U2:3, both of U2 | 0.27 | 0.8 | -0.53 | A6, at a pad, bare, up to 3050 m | 155.501, 106.451 | no
+fail 4 | Net-(U2-CAP) and VIN | 300 | B.Cu | pad U2:7 to pad U2:3, both of U2 | 0.531 | 0.8 | -0.269 | A6, at a pad, bare, up to 3050 m | 154.83, 105.898 | no
+fail 5 | GND and VIN | 300 | B.Cu | a pour to a track | 0.15 | 0.4 | -0.25 | B4, outer layer, under solder mask | 155.442, 103.883 | no
+
+== failed keepout: failed
+Crystal keepout: copper inside 41.913 mm², limit 0 mm².
+note Crystal keepout: The area is drawn from the pads of Y1: a part whose body reaches beyond its pads needs the margin measured from the pads, or a box.
+high study-keepout-Crystal-keepout-copper-inside | Keep-outs | Crystal keepout: copper inside 41.913 mm², limit 0 mm²
+-- Keep-outs
+     Keep-out | Area | Size (mm²) | Layers | Copper inside, all these layers (mm²) | Result
+fail Crystal keepout | 1 mm round the pads of Y1 | 32.8 | F.Cu, B.Cu | 41.913 | over the limit: copper inside 41.913 mm², limit 0 mm²
+-- Crystal keepout: its limits
+     What | Value | Limit | Result
+fail Copper inside | 41.913 mm² | 0 mm² | over the limit
+-- Crystal keepout: the copper in it
+     Layer | Copper inside (mm²) | Net | Of it (mm²) | What | Nearest copper outside (mm)
+fail F.Cu | 20.785 | GND | 11.704 | 10 tracks, pad D10:1, pad C14:2, pad D9:1, pad D1:1, pad J2:4, pad J6:4, pad D2:1, 4 vias and 3 pours | –
+fail F.Cu | 20.785 | +5V | 4.443 | 14 tracks, pad C14:1, pad J2:1, pad J6:1 and 3 vias | –
+fail F.Cu | 20.785 | /U1D- | 1.589 | 14 tracks, pad D1:2 and pad J2:2 | –
+fail B.Cu | 21.128 | GND | 16.867 | 25 tracks, pad U2:8, pad C4:2, pad C28:2, pad C5:2, pad C22:2, pad U1:24, pad C12:2, 4 vias and a pour | –
+fail B.Cu | 21.128 | +1V8 | 1.519 | 16 tracks, pad C4:1, pad U1:21, pad U1:25, pad U1:28, pad C12:1 and a pour | –
+fail B.Cu | 21.128 | +5V | 1.266 | 3 tracks, pad C22:1 and 3 vias | –
+
+== again loops: failed
+2 results did not pass: Cap, coupling One into two.
+high study-loops-Cap-inductance | Loop inductance | Cap: inductance 1.64 nH, limit 1 nH
+high study-loops-coupling-One-into-two-mutual-inductance-M | Loop inductance | coupling One into two: mutual inductance M 1.67 nH, limit 1 nH
+-- Coupling between loops
+     Coupling | From | To | M (nH) | k | Shared R (mΩ) | At the victim (mV) | Result
+fail One into two | Cap | New loop | 1.67 | 0.976 | 9.01 | – | over the limit: mutual inductance M 1.67 nH, limit 1 nH
+-- One into two: how it was worked out
+     What | Value
+-    Nets | GND, VIN
+-    The two loops in this model | 1.72 nH and 1.71 nH
+-    Frequency | 10 MHz
+-    Pours meshed | on a 0.5 mm grid, 4 and 4 mm round the pads of the two loops, 1277 filaments
+-    With 7 and 7 mm round the pads | 1.66 nH (-1 %)
+-- Moved since the record of 2026-12-31 22:53 UTC, made from another state of the board
+     What | Change | It was
+-    Cap | moved | 1.64 nH, ok
+-    New loop | new | –
+-    Loop goes | not set up any more | –
+-    coupling One into two | moved | 1.67 nH, ok
+
+== again returns: passed
+-- Moved since the record of 2026-12-31 22:53 UTC, which listed 26 places, made from another state of the board
+     What | Change | It was
+-    +5V crosses a gap on F.Cu | new | –
+-    /LC crosses a gap on B.Cu | new | –
+-    /U7D- crosses a gap on F.Cu | new | –
+-    /LED1 runs off the plane on B.Cu | gone | –
+
+== again impedance: failed
+2 results did not pass: USB, New line.
+note USB, New line: The stack-up gives the solder mask's thickness and not its permittivity: 3.3 was taken.
+high study-impedance-USB-no-plane | Impedance | USB: no plane, target 50 Ω; 3.39 mm is off target, 0.34 mm allowed
+high study-impedance-New-line-no-plane | Impedance | New line: no plane, target 50 Ω; 4.86 mm is off target, 4.85 mm allowed
+-- Lines
+     Line | Target (Ω) | Routed at (Ω) | Length (mm) | Off target (mm) | Allowed (mm) | Result
+fail USB | 50 | no plane | 3.39 | 3.39 | 0.34 | over the limit: no plane, target 50 Ω; 3.39 mm is off target, 0.34 mm allowed
+fail New line | 50 | no plane | 4.85 | 4.86 | 4.85 | over the limit: no plane, target 50 Ω; 4.86 mm is off target, 4.85 mm allowed
+-- USB: how it was worked out
+     What | Value
+-    Nets | /XI
+-    It is | a single track
+-    Target | 50 Ω within 10 %
+-    All of it | no plane on the longest stretch
+-    Of it with no plane under or over it | 3.39 mm
+-    Vias, not in the numbers | 0
+-- USB: its cross-sections
+     # | Layer | Its plane | Width (mm) | Gap (mm) | Pour beside it (mm) | Length (mm) | Impedance (Ω) | Off target (%) | Effective permittivity | Delay (ps/mm)
+fail 1 | B.Cu | none | 0.15 | – | 0.15 | 0.91 | no plane on either side of the track | – | – | –
+fail 2 | B.Cu | none | 0.15 | – | 0.725 on one side | 0.68 | no plane on either side of the track | – | – | –
+fail 3 | B.Cu | none | 0.15 | – | 0.85 and 0.925 | 0.25 | no plane on either side of the track | – | – | –
+-- Moved since the record of 2026-12-31 22:56 UTC, made from another state of the board
+     What | Change | It was
+-    USB | moved | ok
+-    New line | new | –
+-    Goes too | not set up any more | –
+
+== again clearance: failed
+5 results did not pass: GND to VIN on B.Cu (A6), Net-(J1-Pin_1) to VIN on B.Cu (A6), +5V to VIN on B.Cu (A6), Net-(U2-CAP) to VIN on B.Cu (A6) and 1 more.
+note kicad-physics lists only the tightest place of two nets for each layer and rule. Others that are too close may be hidden behind it, even behind an accepted one.
+high study-clearance-GND-to-VIN-on-B.Cu-A6-at-158-104 | Clearance by voltage | GND to VIN on B.Cu (A6): 0.15 mm, 0.8 mm needed for 300 V
+high study-clearance-Net-J1-Pin_1-to-VIN-on-B.Cu-A6-at-157-106 | Clearance by voltage | Net-(J1-Pin_1) to VIN on B.Cu (A6): 0.15 mm, 0.8 mm needed for 300 V
+high study-clearance-+5V-to-VIN-on-B.Cu-A6-at-156-106 | Clearance by voltage | +5V to VIN on B.Cu (A6): 0.27 mm, 0.8 mm needed for 300 V
+high study-clearance-Net-U2-CAP-to-VIN-on-B.Cu-A6-at-155-106 | Clearance by voltage | Net-(U2-CAP) to VIN on B.Cu (A6): 0.531 mm, 0.8 mm needed for 300 V
+high study-clearance-GND-to-VIN-on-B.Cu-B4-at-155-104 | Clearance by voltage | GND to VIN on B.Cu (B4): 0.15 mm, 0.4 mm needed for 300 V
+-- Nets with a voltage
+     Net | Voltage (V) | Closest copper at another voltage | Apart by (V) | Spacing (mm) | Needs (mm) | Rule | Layer | At (mm) | Result
+fail VIN | 300 | to GND: pad JP1:2 to a pour | 300 | 0.15 | 0.8 | A6, at a pad, bare, up to 3050 m | B.Cu | 158.069, 104.102 | too close in 5 places
+-- Moved since the record of 2026-12-31 22:56 UTC, made from another state of the board
+     What | Change | It was
+-    +5V to VIN on B.Cu (A6) | new | –
+-    GND to VIN on B.Cu (A6) | new | –
+-    GND to VIN on B.Cu (B4) | new | –
+-    Net-(J1-Pin_1) to VIN on B.Cu (A6) | new | –
+-    Net-(U2-CAP) to VIN on B.Cu (A6) | new | –
+
+== errors loops: failed
+5 results did not pass: No path, Unknown part, Not closed, coupling no such loop and 1 more.
+high study-loops-No-path-error | Loop inductance | No path: not solved, the loop needs a 'path' entry
+high study-loops-Unknown-part-open | Loop inductance | Unknown part: open, no part C99 on the board
+high study-loops-Not-closed-open | Loop inductance | Not closed: open, C10 pad 1 is on +3.3V but the next step starts at U2 pad 1 on VIN: the steps don't form a loop
+high study-loops-coupling-no-such-loop-error | Loop inductance | coupling no such loop: not solved, to names 'Not there', which is not the name of any [[loop]] (there are: 'No path', 'Unknown part', 'Not closed')
+high study-loops-coupling-broken-loop-error | Loop inductance | coupling broken loop: not solved, a loop it names needs a 'path' entry
+-- Loops
+     Loop | L (nH) | R (mΩ) | Area (mm²) | Overshoot (V) | Ring (MHz) | Field at 3 m (dBµV/m) | Result
+fail No path | – | – | – | – | – | – | not solved: the loop needs a 'path' entry
+fail Unknown part | – | – | – | – | – | – | open: no part C99 on the board
+fail Not closed | – | – | – | – | – | – | open: C10 pad 1 is on +3.3V but the next step starts at U2 pad 1 on VIN: the steps don't form a loop
+-- Unknown part: its limits
+     What | Value | Limit | Result
+warn Inductance | – | 2 nH | not judged
+-- Unknown part: how it is set up
+     What | Value
+-    Port (the part the loop is opened at) | U2:1-8
+-    Path (parts shorted pad to pad) | C99:2-1
+-    Frequency | 10 MHz
+-- Coupling between loops
+     Coupling | From | To | M (nH) | k | Shared R (mΩ) | At the victim (mV) | Result
+fail no such loop | Unknown part | Not there | – | – | – | – | not solved: to names 'Not there', which is not the name of any [[loop]] (there are: 'No path', 'Unknown part', 'Not closed')
+fail broken loop | Unknown part | No path | – | – | – | – | not solved: a loop it names needs a 'path' entry
+
+== errors rails: error
+3 results did not pass: Not there, Open one, sense Bad resistor.
+high study-rails-Not-there-error | Supply rails | Not there: not solved, J1 has no pad '99' (it has 1, 2, 3, 4)
+high study-rails-Open-one-error | Supply rails | Open one: not solved, a rail is the copper of one net, and these pads are on 2 (+3.3V: U1:15; Net-(J1-Pin_1): J1:1)
+high study-rails-sense-Bad-resistor-error | Supply rails | sense Bad resistor: not solved, no part R99 on the board
+-- Supply rails
+     Rail | Net | Current (A) | Resistance (mΩ) | Drop (mV) | Loss (mW) | Peak (A/mm²) | Largest via (A) | Result
+fail Not there | – | – | – | – | – | – | – | not solved: J1 has no pad '99' (it has 1, 2, 3, 4)
+fail Open one | – | – | – | – | – | – | – | not solved: a rail is the copper of one net, and these pads are on 2 (+3.3V: U1:15; Net-(J1-Pin_1): J1:1). Write one rail for each net the current passes through
+-    ['J1:1'] | Net-(J1-Pin_1) | 1 | 5.0913 | 5.091 | 5.09 | 56.1 | 1 | measured, no limit set
+-- Sense resistors
+     Sense | Resistor | Current (A) | Its own drop (mV) | Copper adds (mV) | Error (%) | Reads as (mΩ) | Result
+fail Bad resistor | – | – | – | – | – | – | not solved: no part R99 on the board
+-- Bad resistor: its limits
+     What | Value | Limit | Result
+warn Error of the reading | – | 1 % | not judged
+
+== errors thermal: error
+Unknown part: not solved, no part U99 with copper pads on the board (a watts key is a part, as U1, or pads of it, as U1:9).
+high study-thermal-Unknown-part-error | Heat | Unknown part: not solved, no part U99 with copper pads on the board (a watts key is a part, as U1, or pads of it, as U1:9)
+-- Heat cases
+     Case | Air (°C) | Heat (W) | Hottest (°C) | Rise (K) | Hottest at | Result
+fail Unknown part | – | – | – | – | – | not solved: no part U99 with copper pads on the board (a watts key is a part, as U1, or pads of it, as U1:9)
+
+== errors returns: error
+The return paths could not be screened: no pour on the board is as large as plane_mm2 = 1e+06; name the plane nets in planes.
+high study-returns-The-return-paths-could-not-be-screened-error | Return paths | The return paths could not be screened: no pour on the board is as large as plane_mm2 = 1e+06; name the plane nets in planes
+-- Its settings
+     Setting | Value
+-    max_listed | 0
+-    plane_mm2 | 1000000
+
+== errors impedance: error
+2 results did not pass: USB wrong net, Not told what.
+high study-impedance-USB-wrong-net-error | Impedance | USB wrong net: not solved, no track on the board is on a net named '/DX-'
+high study-impedance-Not-told-what-error | Impedance | Not told what: not solved, give either nets = ["NET", ...] for single tracks or pair = ["NET_P", "NET_N"]
+-- Lines
+     Line | Target (Ω) | Routed at (Ω) | Length (mm) | Off target (mm) | Allowed (mm) | Result
+fail USB wrong net | – | – | – | – | – | not solved: no track on the board is on a net named '/DX-'
+fail Not told what | – | – | – | – | – | not solved: give either nets = ["NET", ...] for single tracks or pair = ["NET_P", "NET_N"]
+
+== errors clearance: error
+The clearances could not be measured: no net on the board has a name given in volts.
+high study-clearance-The-clearances-could-not-be-measured-error | Clearance by voltage | The clearances could not be measured: no net on the board has a name given in volts
+-- Its settings
+     Setting | Value
+-    volts | NOT_THERE = 300
+
+== errors keepout: error
+Around nothing: not solved, no part 'Y99' on the board.
+high study-keepout-Around-nothing-error | Keep-outs | Around nothing: not solved, no part 'Y99' on the board
+-- Keep-outs
+     Keep-out | Area | Size (mm²) | Layers | Copper inside, all these layers (mm²) | Result
+fail Around nothing | – | – | – | – | not solved: no part 'Y99' on the board
+
+== four-layers selftest: missing
+Every board needs it, and it was never run.
+high study-selftest-never-run | Study that was never run | Self-test of the board reader: never run, although every board needs it
+
+== four-layers returns: failed
+6 results did not pass: /AN3 crosses a split on In2.Cu, /XTAL crosses a gap on F.Cu, /QSPI_CLK runs off the plane on In1.Cu, /TCLK changes layer with no return path close by from F.Cu to B.Cu and 2 more.
+high study-returns-/AN3-crosses-a-split-on-In2.Cu | Return paths | /AN3 crosses a split on In2.Cu: no plane for 10.33 mm; 329 places listed, limit 0
+high study-returns-/XTAL-crosses-a-gap-on-F.Cu | Return paths | /XTAL crosses a gap on F.Cu: no plane for 7.48 mm, the way round is 175.8 mm at the worst of 2 places; 329 places listed, limit 0
+high study-returns-/QSPI_CLK-runs-off-the-plane-on-In1.Cu | Return paths | /QSPI_CLK runs off the plane on In1.Cu: no plane for 16.97 mm; 329 places listed, limit 0
+high study-returns-/TCLK-changes-layer-with-no-return-path-close-by-from-F.Cu-to-B.Cu | Return paths | /TCLK changes layer with no return path close by from F.Cu to B.Cu: the nearest one is 18.4 mm away; 329 places listed, limit 0
+high study-returns-/inout_user/CTS2/CANH-changes-layer-with-no-return-path-close-by-from-F.Cu-to-B.Cu | Return paths | /inout_user/CTS2/CANH changes layer with no return path close by from F.Cu to B.Cu: the nearest one is 15 mm away; 329 places listed, limit 0
+high study-returns-Net-U201A-E-changes-layer-with-no-return-path-close-by-from-F.Cu-to-In1.Cu | Return paths | Net-(U201A-E) changes layer with no return path close by from F.Cu to In1.Cu: the nearest one is 9.3 mm away at the worst of 2 places; 329 places listed, limit 0
+-- Places to look at
+     # | Net | Layer | It | No plane for (mm) | Way round (mm) | Nearest return path (mm) | At (mm) | Accepted
+fail 1 | /AN3 | In2.Cu | crosses a split: from GND on In1.Cu to GND on B.Cu | 10.33 | – | – | 133.35, 107.516 | no
+fail 3 | /XTAL | F.Cu | crosses a gap: over a gap in GND on In1.Cu | 7.48 | 175.8 | – | 181.932, 124.587 | no
+fail 9 | /XTAL | F.Cu | crosses a gap: over a gap in GND on In1.Cu | 17.9 | 109.3 | – | 163.007, 125.603 | no
+fail 138 | /QSPI_CLK | In1.Cu | runs off the plane: off the edge of +3.3V on In2.Cu | 16.97 | – | – | 165.003, 130.907 | no
+fail 274 | /TCLK | F.Cu to B.Cu | changes layer with no return path close by: its planes are GND on one side and +3.3V on the other, and the nearest part between them, C215, is 18.4 mm away | – | – | 18.4 | 83.312, 115.316 | no
+fail 276 | /inout_user/CTS2/CANH | F.Cu to B.Cu | changes layer with no return path close by: its planes are GND on one side and +3.3V on the other, and the nearest part between them, C216, is 15.0 mm away | – | – | 15 | 116.5, 70.5 | no
+fail 291 | Net-(U201A-E) | F.Cu to In1.Cu | changes layer with no return path close by: its planes are GND on one side and +3.3V on the other, and the nearest part between them, C202, is 9.3 mm away | – | – | 9.3 | 95.758, 117.602 | no
+fail 295 | Net-(U201A-E) | F.Cu to In1.Cu | changes layer with no return path close by: its planes are GND on one side and +3.3V on the other, and the nearest part between them, C202, is 7.8 mm away | – | – | 7.8 | 95.758, 115.062 | no
+
+== open selftest: failed
+3 results did not pass: +12V, /CH1/OUT, Net-(C10-Pad1).
+note The board has no stackup saved in it: copper layers are spread evenly over 1.6 mm and taken as 35 um thick.
+high study-selftest-+12V | Self-test of the board reader | +12V: in 11 pieces of copper instead of one
+high study-selftest-/CH1/OUT | Self-test of the board reader | /CH1/OUT: in 6 pieces of copper instead of one
+high study-selftest-Net-C10-Pad1 | Self-test of the board reader | Net-(C10-Pad1): in 2 pieces of copper instead of one
+-- What the reader found
+     What | Value
+-    Nets with two or more pads | 79
+-    Of them in one piece of copper | 75
+-    Pieces of copper with no pad on them | 7
+-    Compared with KiCad's DRC report | no
+-- Nets in more than one piece of copper
+     Net | Pads | Pieces | Result | The pieces
+fail +12V | 12 | 11 | in pieces | C39:2, IC5:8 / C3:2 / C12:2 / C21:2 / C30:2 / IC1:8 / IC2:8 / IC3:8 / IC4:8 / J5:1 / R1:2
+fail /CH1/OUT | 6 | 6 | in pieces | C13:2 / C22:2 / C31:2 / C40:2 / IC1:2 / R3:1
+warn GND | 28 | 5 | not routed yet, as the settings say | C1:2, C2:2, C3:1, C11:1, C12:1, C30:1 and 18 more / C20:1 / C21:1 / C29:1 / IC3:4
+fail Net-(C10-Pad1) | 2 | 2 | in pieces | C10:1 / RV3:2
+-- Its settings
+     Setting | Value
+-    unrouted | GND
+
+== open rails: failed
+12 V to the first amplifier: open, no copper on +12V from J5:1 to IC1:8: the board's copper does not join them.
+note 12 V from C39 to its amplifier: The drop moves 14 % between a 0.5 mm and a 0.25 mm grid: the copper has detail that grid does not settle. Set mesh = 0.125 for this rail.
+high study-rails-12-V-to-the-first-amplifier-open | Supply rails | 12 V to the first amplifier: open, no copper on +12V from J5:1 to IC1:8: the board's copper does not join them
+-- Supply rails
+     Rail | Net | Current (A) | Resistance (mΩ) | Drop (mV) | Loss (mW) | Peak (A/mm²) | Largest via (A) | Result
+fail 12 V to the first amplifier | +12V | 0.2 | – | – | – | – | – | open: no copper on +12V from J5:1 to IC1:8: the board's copper does not join them. Is the net routed, and are the pours filled and saved?
+ok   12 V from C39 to its amplifier | +12V | 0.01 | 2.0817 | 0.021 | 0 | 0.9 | 0 | ok
+-- 12 V to the first amplifier: its limits
+     What | Value | Limit | Result
+warn Drop | – | 50 mV | not judged
+
+== passed selftest: passed
+note Not read: 19 texts, dimensions, tables and barcodes on copper layers.
+-- What the reader found
+     What | Value
+-    Nets with two or more pads | 34
+-    Of them in one piece of copper | 34
+-    Pieces of copper with no pad on them | 0
+-    Compared with KiCad's DRC report | no
+-- Its settings
+     Setting | Value
+-    unrouted | –
+-- Moved since the record of 2026-12-31 21:08 UTC
+     What | Change | It was
+-    all results | nothing has moved | the same
+
+== passed rails: passed
+note Current into the sockets: The tap at JP1:1 leaves from the pad of JP1 itself, so no copper is counted on that side. Where on the pad it leaves is not modelled.
+note Current into the sockets: The tap at JP1:2 leaves from the pad of JP1 itself, so no copper is counted on that side. Where on the pad it leaves is not modelled.
+-- Supply rails
+     Rail | Net | Current (A) | Resistance (mΩ) | Drop (mV) | Loss (mW) | Peak (A/mm²) | Largest via (A) | Result
+ok   VCC to the logic | VCC | 0.35 | – | 14.458 | 4.4 | 16 | 0.1 | ok
+ok   Programming voltage | VPP | 0.05 | 4.9101 | 0.246 | 0.01 | 3.1 | 0 | ok
+-- VCC to the logic: its limits
+     What | Value | Limit | Result
+ok   Drop | 14.458 mV | 20 mV | ok
+ok   Peak current density | 16 A/mm² | 60 A/mm² | ok
+-    Largest via current | 0.1 A | no limit set | measured
+-- Sense resistors
+     Sense | Resistor | Current (A) | Its own drop (mV) | Copper adds (mV) | Error (%) | Reads as (mΩ) | Result
+ok   Current into the sockets | JP1, 100 mΩ | 0.2 | 20 | 0 | 0 | 100 | ok
+
+== passed thermal: passed
+note Programming: The rails were solved with their copper at 25 °C; where it is at the 84 °C found here, copper has 23 % more resistance and makes that much more heat. Set temp_C for the rails and run again.
+-- Heat cases
+     Case | Air (°C) | Heat (W) | Hottest (°C) | Rise (K) | Hottest at | Result
+ok   Programming | 25 | 0.3544 | 84.33 | 59.33 | U3:1 on F.Cu | ok
+-- Programming: parts with a limit
+     Part | At (°C) | Limit (°C) | Measured at its
+ok   U3 | 83.8 | 110 | pads
+ok   U4 | 33.96 | 125 | junction
+
+== passed returns: passed
+note B.Cu has no plane on a layer next to it, so its 1391 mm of track were not screened.
+-- Return paths
+     What | Value | Limit | Result
+ok   Places listed | 18 | 100 | ok
+-- Places to look at
+     # | Net | Layer | It | No plane for (mm) | Way round (mm) | Nearest return path (mm) | At (mm) | Accepted
+warn 4 | VCC | F.Cu | crosses a gap: over a gap in GND on B.Cu | 1.52 | 75 | – | 110.49, 121.92 | no
+ok   7 | /CLOCK-RB6 | F.Cu | crosses a gap: over a gap in GND on B.Cu | 1.52 | 63.3 | – | 193.04, 104.775 | yes
+warn 12 | Net-(R8-Pad1) | F.Cu | crosses a gap: over a gap in GND on B.Cu | 3 | 3 | – | 118.577, 116.205 | no
+warn 17 | /DATA-RB7 | F.Cu | runs off the plane: off the edge of GND on B.Cu | 14.93 | – | – | 201.295, 59.011 | no
+ok   19 | /CLOCK-RB6 | F.Cu | runs off the plane: off the edge of GND on B.Cu | 5.62 | – | – | 190.418, 123.743 | yes
+
+== passed impedance: passed
+note Drive of Q1: The stack-up gives the solder mask's thickness and not its permittivity: 3.3 was taken.
+-- Lines
+     Line | Target (Ω) | Routed at (Ω) | Length (mm) | Off target (mm) | Allowed (mm) | Result
+ok   Drive of Q1 | 130 | 105.31 | 55.06 | 13.01 | 33.03 | ok
+
+== passed clearance: passed
+-- Nets with a voltage
+     Net | Voltage (V) | Closest copper at another voltage | Apart by (V) | Spacing (mm) | Needs (mm) | Rule | Layer | At (mm) | Result
+ok   VPP | 13 | to Net-(Q2-B): pad Q2:3 to a track | 13 | 0.37 | 0.13 | A6, at a pad, bare, up to 3050 m | B.Cu | 146.377, 60.706 | ok
+-- How it was measured
+     What | Value
+-    Measured against | IPC-2221B table 6-1
+-    Places that are too close | 0
+-    Places accepted in the settings | 0
+-    Tracks and pours are under solder mask | yes
+-    The assembled board has a conformal coating | no
+-    The board is used up to | 0 m
+-    Rules for KiCad are written above | 0.28 mm, the largest clearance of a net class in pic_programmer.kicad_pro
+
+== passed keepout: passed
+-- Keep-outs
+     Keep-out | Area | Size (mm²) | Layers | Copper inside, all these layers (mm²) | Result
+ok   Middle of the board | a box | 1600 | F.Cu, B.Cu | 1423.673 | ok
+ok   Under the heading | a box | 40 | F.Cu | 0 | ok
+-- Under the heading: the copper in it
+     Layer | Copper inside (mm²) | Net | Of it (mm²) | What | Nearest copper outside (mm)
+ok   F.Cu | 0 | – | – | nothing | 11.798
+
+== passed-loops loops: passed
+note No limit is set for Second pad of the regulator.
+-- Loops
+     Loop | L (nH) | R (mΩ) | Area (mm²) | Overshoot (V) | Ring (MHz) | Field at 3 m (dBµV/m) | Result
+ok   Input of the regulator | 1.64 | 10.2 | 4.8 | 0.33 | 277.9 | -10.4 | ok
+-    Second pad of the regulator | 1.52 | 7.5 | 6.21 | – | – | – | measured, no limit set
+-- Coupling between loops
+     Coupling | From | To | M (nH) | k | Shared R (mΩ) | At the victim (mV) | Result
+ok   Input into second pad | Input of the regulator | Second pad of the regulator | 1.67 | 0.976 | 9.01 | 172 | ok
+
+== measured rails: measured
+No limits are set, so the values are measurements only.
+note 3.3 V to the hub: The drop moves 28 % between a 0.5 mm and a 0.25 mm grid: the copper has detail that grid does not settle. Set mesh = 0.125 for this rail.
+low study-rails-no-limits | Study without a limit | Supply rails: measured only, nothing was judged
+-- Supply rails
+     Rail | Net | Current (A) | Resistance (mΩ) | Drop (mV) | Loss (mW) | Peak (A/mm²) | Largest via (A) | Result
+-    3.3 V to the hub | +3.3V | 0.1 | 1.7316 | 0.173 | 0.02 | 15.2 | no via | measured, no limit set
+
+== measured loops: measured
+No limits are set, so the values are measurements only.
+low study-loops-no-limits | Study without a limit | Loop inductance: measured only, nothing was judged
+-- Loops
+     Loop | L (nH) | R (mΩ) | Area (mm²) | Overshoot (V) | Ring (MHz) | Field at 3 m (dBµV/m) | Result
+-    Input of the regulator | 1.64 | 10.2 | 4.8 | – | – | – | measured, no limit set
+
+== measured thermal: measured
+No limits are set, so the values are measurements only.
+low study-thermal-no-limits | Study without a limit | Heat: measured only, nothing was judged
+-- Heat cases
+     Case | Air (°C) | Heat (W) | Hottest (°C) | Rise (K) | Hottest at | Result
+-    Hub alone | 25 | 0.2 | 71.48 | 46.48 | U1:44 on B.Cu | measured, no limit set
+
+== measured returns: measured
+No limit is set, so this is a list and not a result.
+low study-returns-no-limits | Study without a limit | Return paths: measured only, nothing was judged
+-- Return paths
+     What | Value | Limit | Result
+-    Places listed | 62 | no limit set | measured
+
+== measured impedance: measured
+No limits are set, so the values are measurements only.
+note First LED: The stack-up gives the solder mask's thickness and not its permittivity: 3.3 was taken.
+low study-impedance-no-limits | Study without a limit | Impedance: measured only, nothing was judged
+-- Lines
+     Line | Target (Ω) | Routed at (Ω) | Length (mm) | Off target (mm) | Allowed (mm) | Result
+-    First LED | no limit set | no plane | 2.14 | – | – | measured, no limit set
+
+== circuits input-filter: passed
+-- Response: small-signal sweep
+     Probe | What | Value | Limit | Result | Since the last record
+ok   Net-(U201B-+) | high corner | 559 Hz | 500 Hz to 600 Hz | ok | same
+ok   Net-(U201B-+) | gain at 10 kHz | -41.84 dB | at most -30 dB | ok | same
+-    Net-(C202-Pad1) | high corner | 1.03 kHz | no limit set | measured | same
+-- Step: transient run
+     Probe | What | Value | Limit | Result | Since the last record
+ok   Net-(U201B-+) | highest | 1 V | at most 1.01 V | ok | same
+ok   Net-(U201B-+) | mean from 0.004 s to 0.005 s | 1 V | at least 990 mV | ok | same
+
+== circuits supply-input: passed
+note C104 is left out of the simulation, because it has no model.
+-- Forward drop: DC operating point
+     Probe | What | Value | Limit | Result | Since the last record
+ok   D101.1 | voltage | 11.2 V | 11 V to 11.7 V | ok | same
+-    +12V | voltage | 11.2 V | no limit set | measured | –
+-- Parts with a model of their own
+     Part | Model | Guessed
+-    D101 | 1N4007 | no
+-- Parts left out of the simulation
+     Part | Because
+warn C104 | no model
+-- The circuit
+     What | Value
+-    Parts in the simulation | D101, R204
+-    Nets left open, because their other parts are not in it | +12V, Net-(Q201-E)
+-    Simulated with | ngspice 42
+-    Netlist made by KiCad | 10.0.9
+-    The record before this one | 2026-12-31 21:18 UTC
+-    Results that have moved since | 0
+-    Changed since that record | the SPICE settings
+-- Its settings
+     Setting | Value
+-    refs | D101, C104, R204
+-    sources | /12Vext = 12, HT = 100
+-    rshunt | 1000
+
+== circuits filter-too-slow: failed
+2 results did not pass: high corner at Net-(U201B-+) in Response, low corner at Net-(U201B-+) in Response.
+high study-spice-filter-too-slow-high-corner-at-Net-U201B-+-in-Response-too-low | Filter too slow | high corner at Net-(U201B-+) in Response: 559 Hz, limit at least 2 kHz
+high study-spice-filter-too-slow-low-corner-at-Net-U201B-+-in-Response-not-found | Filter too slow | low corner at Net-(U201B-+) in Response: not found in the run, limit at most 500 mHz
+-- Response: small-signal sweep
+     Probe | What | Value | Limit | Result | Since the last record
+fail Net-(U201B-+) | high corner | 559 Hz | at least 2 kHz | limit not met | same
+fail Net-(U201B-+) | low corner | not found in the run | at most 500 mHz | limit not met | same
+ok   Net-(U201B-+) | peak gain | 0.00 dB | -0.1 dB to 0.1 dB | ok | same
+
+== circuits broken-source: error
+Step: did not finish (Error on line 12 or its substitute).
+high study-spice-broken-source-Step-error | Broken source | Step: did not finish (Error on line 12 or its substitute)
+-- Bias: DC operating point
+     Probe | What | Value | Limit | Result | Since the last record
+ok   Net-(U201B-+) | voltage | 1 V | 0.9 V to 1.1 V | ok | same
+-- Step: transient run
+     It did not finish
+fail Error on line 12 or its substitute:
+fail Simulation interrupted due to error!
+
+== circuits filter-and-amplifier: passed
+note 93.16 % of the noise power in Noise comes from parts with guessed models.
+note The model of U201 is guessed: two ideal amplifiers with a noisy input, the maker's model is not here yet.
+note R211 is left out of the simulation, because it has no model.
+medium study-spice-filter-and-amplifier-guessed-models-of-U201 | Study with guessed models | Filter and amplifier: passed with guessed models of U201
+-- Bias: DC operating point
+     Probe | What | Value | Limit | Result | Since the last record
+ok   U201.7 | voltage | 1 V | 0.99 V to 1.01 V | ok | +3172387.1 %
+-- Noise: noise analysis
+     Probe | What | Value | Limit | Result | Since the last record
+ok   – | output noise | 5.68 µV rms | at most 10 µV rms | ok | same
+-    – | input-referred noise | 2.18 mV rms | no limit set | measured | –
+-- Noise: where the noise comes from
+     Part | Output noise | Share of its power (%)
+warn U201 | 5.48 µV rms | 93.16
+-    R203 | 1.33 µV rms | 5.47
+-    R202 | 654 nV rms | 1.32
+-    R201 | 121 nV rms | 0.05
+-- Parts with a model of their own
+     Part | Model | Guessed
+warn U201 | LM358N | two ideal amplifiers with a noisy input, the maker's model is not here yet
+-- Parts left out of the simulation
+     Part | Because
+warn R211 | no model
+-- The circuit
+     What | Value
+-    Parts in the simulation | C201, C202, C203, R201, R202, R203, U201
+-    Nets left open, because their other parts are not in it | Net-(R212-Pad2)
+-    Simulated with | ngspice 42
+-    Netlist made by KiCad | 10.0.9
+-    The record before this one | 2026-12-31 21:18 UTC
+-    Results that have moved since | 1
+-    Changed since that record | the SPICE settings
+-- Its settings
+     Setting | Value
+-    refs | R201, R202, R203, C201, C202, C203, R211, U201
+-    sources | /ampli_ht_vertical/PIEZO_IN = DC 1 AC 1, +12V = 12, -VAA = -12, Net-(U201A--) = 1
+-    Noise: input | /ampli_ht_vertical/PIEZO_IN
+-    Noise: output | U201.7
+-    Noise: from | 1
+-    Noise: to | 10000
+
+== circuits filter-without-limits: measured
+No limits are set, so the values are measurements only.
+low study-spice-filter-without-limits-no-limits | Study without a limit | Filter without limits: measured only, nothing was judged
+-- Response: small-signal sweep
+     Probe | What | Value | Limit | Result | Since the last record
+-    Net-(U301B-+) | high corner | 559 Hz | no limit set | measured | same

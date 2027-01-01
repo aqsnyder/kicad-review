@@ -1,0 +1,146 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T22:57:27Z",
+ "board": {
+  "file": "StickHub.kicad_pcb",
+  "sha256": "1c5e92e491de176d7823382f81a8d7b83f854c69b7a20980ef804c0ef008f888",
+  "format": "20250907 (KiCad 9.99)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "StickHub.physics.toml",
+  "sha256": "423a24bd84e35deee94a1ff541ea34f3ea65263ee0c3ae889afbbe4e7c564806"
+ },
+ "command": "kicad-physics returns StickHub.kicad_pcb",
+ "check": "returns",
+ "status": "ok",
+ "returns": {
+  "status": "ok",
+  "track_mm": 545.2,
+  "off_mm": 293.2,
+  "layers": [
+   {
+    "layer": "F.Cu",
+    "planes": ["B.Cu"],
+    "track_mm": 266.6,
+    "off_mm": 146.1
+   },
+   {
+    "layer": "B.Cu",
+    "planes": ["F.Cu"],
+    "track_mm": 278.6,
+    "off_mm": 147.1
+   }
+  ],
+  "planes": [
+   {
+    "layer": "F.Cu",
+    "net": "GND",
+    "pieces": 1,
+    "mm2": 265.6
+   },
+   {
+    "layer": "B.Cu",
+    "net": "GND",
+    "pieces": 1,
+    "mm2": 376.4
+   }
+  ],
+  "findings": [
+   {
+    "kind": "gap",
+    "net": "+3.3V",
+    "layer": "B.Cu",
+    "x": 151.847,
+    "y": 101.61,
+    "run_mm": 9.74,
+    "what": "over a gap in GND on F.Cu",
+    "way_mm": 98.8,
+    "n": 1,
+    "accepted": false
+   },
+   {
+    "kind": "gap",
+    "net": "/U7D+",
+    "layer": "F.Cu",
+    "x": 148.306,
+    "y": 91.265,
+    "run_mm": 2.35,
+    "what": "over a gap in GND on B.Cu",
+    "way_mm": 32.7,
+    "n": 2,
+    "accepted": false
+   },
+   {
+    "kind": "off",
+    "net": "+5V",
+    "layer": "B.Cu",
+    "x": 154.245,
+    "y": 96.315,
+    "run_mm": 2.29,
+    "what": "off the edge of GND on F.Cu",
+    "n": 25,
+    "accepted": false
+   }
+  ],
+  "listed": 28,
+  "accepted": 0,
+  "counts": {
+   "split": 0,
+   "gap": 5,
+   "off": 23,
+   "via": 0
+  },
+  "layer_changes": {
+   "judged": 29,
+   "median_mm": 1.3,
+   "worst_mm": 3.2
+  },
+  "max_listed": 100,
+  "settings": {
+   "plane_mm2": 50.0,
+   "min_way_mm": 20.0,
+   "min_run_mm": 2.0,
+   "via_reach_mm": 5.0
+  },
+  "notes": [],
+  "plots": ["returns_F_Cu.png", "returns_B_Cu.png"]
+ },
+ "returns_since": {
+  "record": "2026-12-31T22:53:28Z",
+  "board_changed": true,
+  "new": [
+   {
+    "kind": "gap",
+    "net": "+5V",
+    "layer": "F.Cu",
+    "count": 1
+   },
+   {
+    "kind": "gap",
+    "net": "/LC",
+    "layer": "B.Cu",
+    "count": 1
+   },
+   {
+    "kind": "gap",
+    "net": "/U7D-",
+    "layer": "F.Cu",
+    "count": 1
+   }
+  ],
+  "gone": [
+   {
+    "kind": "off",
+    "net": "/LED1",
+    "layer": "B.Cu",
+    "count": 1
+   }
+  ],
+  "was_listed": 26
+ }
+}

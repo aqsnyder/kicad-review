@@ -1,0 +1,110 @@
+# Circuits of a KiCad demo, for the test data of kicad-review
+libraries = ["models"]
+
+[[circuit]]
+name = "Input filter"
+refs = ["R201", "R202", "R203", "C202", "C203"]
+sources = { "/ampli_ht_vertical/PIEZO_IN" = "DC 1 AC 1 PULSE(0 1 0 1u 1u 1)" }
+
+  [[circuit.analysis]]
+  name = "Response"
+  type = "ac"
+  from = 1
+  to = 1e5
+  probes = ["Net-(U201B-+)", "Net-(C202-Pad1)"]
+  checks = [
+    { probe = "Net-(U201B-+)", measure = "f_high", min = 500, max = 600 },
+    { probe = "Net-(U201B-+)", measure = "gain_db", at = 1e4, max = -30 },
+    { probe = "Net-(C202-Pad1)", measure = "f_high" },
+  ]
+
+  [[circuit.analysis]]
+  name = "Step"
+  type = "tran"
+  step = 1e-6
+  stop = 5e-3
+  probes = ["Net-(U201B-+)"]
+  checks = [
+    { probe = "Net-(U201B-+)", measure = "max", max = 1.01 },
+    { probe = "Net-(U201B-+)", measure = "mean", from = 4e-3, to = 5e-3, min = 0.99 },
+  ]
+
+[[circuit]]
+name = "Supply input"
+refs = ["D101", "C104", "R204"]
+sources = { "/12Vext" = 12, "HT" = 100 }
+rshunt = 1000
+
+  [[circuit.analysis]]
+  name = "Forward drop"
+  type = "op"
+  probes = ["+12V", "D101.1"]
+  checks = [{ probe = "D101.1", measure = "v", min = 11, max = 11.7 }]
+
+[[circuit]]
+name = "Filter too slow"
+refs = ["R201", "R202", "R203", "C202", "C203"]
+sources = { "/ampli_ht_vertical/PIEZO_IN" = "DC 1 AC 1" }
+
+  [[circuit.analysis]]
+  name = "Response"
+  type = "ac"
+  from = 1
+  to = 1e5
+  probes = ["Net-(U201B-+)"]
+  checks = [
+    { probe = "Net-(U201B-+)", measure = "f_high", min = 2000 },
+    { probe = "Net-(U201B-+)", measure = "f_low", max = 0.5 },
+    { probe = "Net-(U201B-+)", measure = "peak_db", min = -0.1, max = 0.1 },
+  ]
+
+[[circuit]]
+name = "Broken source"
+refs = ["R201", "R202", "R203", "C202", "C203"]
+sources = { "/ampli_ht_vertical/PIEZO_IN" = "DC 1 AC 1" }
+
+  [[circuit.analysis]]
+  name = "Bias"
+  type = "op"
+  checks = [{ probe = "Net-(U201B-+)", measure = "v", min = 0.9, max = 1.1 }]
+
+  [[circuit.analysis]]
+  name = "Step"
+  type = "tran"
+  step = 1e-6
+  stop = 5e-3
+  sources = { "/ampli_ht_vertical/PIEZO_IN" = "PULSE(0 bad" }
+  probes = ["Net-(U201B-+)"]
+  checks = [{ probe = "Net-(U201B-+)", measure = "final", min = 0.5 }]
+
+[[circuit]]
+name = "Filter and amplifier"
+refs = ["R201", "R202", "R203", "C201", "C202", "C203", "R211", "U201"]
+sources = { "/ampli_ht_vertical/PIEZO_IN" = "DC 1 AC 1", "+12V" = 12, "-VAA" = -12, "Net-(U201A--)" = 1 }
+
+  [[circuit.analysis]]
+  name = "Bias"
+  type = "op"
+  checks = [{ probe = "U201.7", measure = "v", min = 0.99, max = 1.01 }]
+
+  [[circuit.analysis]]
+  name = "Noise"
+  type = "noise"
+  input = "/ampli_ht_vertical/PIEZO_IN"
+  output = "U201.7"
+  from = 1
+  to = 1e4
+  checks = [{ measure = "onoise_rms", max = 1e-5 }]
+
+[[circuit]]
+name = "Filter without limits"
+refs = ["R301", "R302", "R303", "C302", "C303"]
+sources = { "/ampli_ht_horizontal/PIEZO_IN" = "DC 0 AC 1" }
+
+  [[circuit.analysis]]
+  name = "Response"
+  type = "ac"
+  from = 1
+  to = 1e5
+  probes = ["Net-(U301B-+)"]
+  checks = [{ probe = "Net-(U301B-+)", measure = "f_high" }]

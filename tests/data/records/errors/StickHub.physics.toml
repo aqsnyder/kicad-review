@@ -1,0 +1,82 @@
+[[rail]]
+name = "Not there"
+from = ["J1:99"]
+to = ["JP1:1"]
+current_A = 2.0
+max_drop_mV = 3
+
+[[rail]]
+name = "Open one"
+from = ["J1:1"]
+to = ["U1:15"]
+current_A = 1
+
+[[rail]]
+from = ["J1:1"]
+to = ["JP1:1"]
+current_A = 1
+
+[[sense]]
+name = "Bad resistor"
+resistor = "R99"
+mOhm = 5
+current_A = 2
+from = ["J1:1"]
+to = ["U2:1"]
+taps = ["JP1:1", "C21:1"]
+max_error_pct = 1
+
+[[heat]]
+name = "Unknown part"
+watts = { "U99" = 0.8 }
+ambient_C = 40
+max_C = 100
+
+[[loop]]
+name = "No path"
+port = "U2:1-8"
+max_nH = 2
+
+[[loop]]
+name = "Unknown part"
+port = "U2:1-8"
+path = ["C99:2-1"]
+max_nH = 2
+
+[[loop]]
+name = "Not closed"
+port = "U2:1-8"
+path = ["C10:2-1"]
+max_nH = 2
+
+[[coupling]]
+name = "no such loop"
+from = "Unknown part"
+to = "Not there"
+
+[[coupling]]
+name = "broken loop"
+from = "Unknown part"
+to = "No path"
+max_nH = 0.01
+
+[returns]
+max_listed = 0
+plane_mm2 = 1e6
+
+[[line]]
+name = "USB wrong net"
+pair = ["/D+", "/DX-"]
+ohm = 90
+
+[[line]]
+name = "Not told what"
+ohm = 50
+
+[clearance]
+volts = { "NOT_THERE" = 300 }
+
+[[keepout]]
+name = "Around nothing"
+around = "Y99"
+margin_mm = 1

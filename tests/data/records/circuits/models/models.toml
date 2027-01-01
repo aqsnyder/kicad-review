@@ -1,0 +1,18 @@
+# Models for the test data of kicad-review. They are simple, and written for it.
+
+[models."1N4007"]
+kind = "subckt"
+pins = [2, 1]
+spice = '''
+.subckt SIMPLE_DIODE a k
+D1 a k RECT
+.model RECT D(IS=1e-9 N=1.8 RS=0.05)
+.ends
+'''
+
+[models."LM358N"]
+kind = "subckt"
+file = "dual_opamp.lib"
+name = "DUAL_OPAMP"
+pins = [1, 2, 3, 4, 5, 6, 7, 8]
+placeholder = "two ideal amplifiers with a noisy input, the maker's model is not here yet"

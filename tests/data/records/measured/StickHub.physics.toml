@@ -1,0 +1,22 @@
+# Checks without a limit, for the test data of kicad-review
+
+[[rail]]
+name = "3.3 V to the hub"
+from = "U1:15"
+to = "C8:1"
+current_A = 0.1
+
+[[heat]]
+name = "Hub alone"
+watts = { U1 = 0.2 }
+
+[[loop]]
+name = "Input of the regulator"
+port = "U2:1-8"
+path = ["C21:2-1"]
+
+[returns]
+
+[[line]]
+name = "First LED"
+nets = ["/LED1"]

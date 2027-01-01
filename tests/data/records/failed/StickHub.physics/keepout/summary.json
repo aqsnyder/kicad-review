@@ -1,0 +1,83 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T20:33:45Z",
+ "board": {
+  "file": "StickHub.kicad_pcb",
+  "sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+  "format": "20250907 (KiCad 9.99)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "StickHub.physics.toml",
+  "sha256": "5b28fbf16bb612e64ac08db83a750ea90aa523d98ae101549d54309f19c2b855"
+ },
+ "command": "kicad-physics keepout StickHub.kicad_pcb",
+ "check": "keepout",
+ "status": "fail",
+ "keepouts": [
+  {
+   "name": "Crystal keepout",
+   "status": "over",
+   "what": "1 mm round the pads of Y1",
+   "box": [148.134, 103.064, 153.861, 108.791],
+   "area_mm2": 32.8,
+   "copper_mm2": 41.913,
+   "max_mm2": 0.0,
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "copper_mm2": 20.785,
+     "copper": [
+      {
+       "net": "GND",
+       "mm2": 11.704,
+       "what": "10 tracks, pad D10:1, pad C14:2, pad D9:1, pad D1:1, pad J2:4, pad J6:4, pad D2:1, 4 vias and 3 pours"
+      },
+      {
+       "net": "+5V",
+       "mm2": 4.443,
+       "what": "14 tracks, pad C14:1, pad J2:1, pad J6:1 and 3 vias"
+      },
+      {
+       "net": "/U1D-",
+       "mm2": 1.589,
+       "what": "14 tracks, pad D1:2 and pad J2:2"
+      }
+     ]
+    },
+    {
+     "layer": "B.Cu",
+     "copper_mm2": 21.128,
+     "copper": [
+      {
+       "net": "GND",
+       "mm2": 16.867,
+       "what": "25 tracks, pad U2:8, pad C4:2, pad C28:2, pad C5:2, pad C22:2, pad U1:24, pad C12:2, 4 vias and a pour"
+      },
+      {
+       "net": "+1V8",
+       "mm2": 1.519,
+       "what": "16 tracks, pad C4:1, pad U1:21, pad U1:25, pad U1:28, pad C12:1 and a pour"
+      },
+      {
+       "net": "+5V",
+       "mm2": 1.266,
+       "what": "3 tracks, pad C22:1 and 3 vias"
+      }
+     ]
+    }
+   ],
+   "notes": ["the area is drawn from the pads of Y1: a part whose body reaches beyond its pads needs the margin measured from the pads, or a `box`"],
+   "around": "Y1",
+   "allowed": {
+    "nets": ["/XI", "/XO"],
+    "parts": []
+   },
+   "plot": "keepout1_Crystal_keepout.png"
+  }
+ ]
+}

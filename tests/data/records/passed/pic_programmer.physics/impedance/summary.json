@@ -1,0 +1,89 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T21:16:43Z",
+ "board": {
+  "file": "pic_programmer.kicad_pcb",
+  "sha256": "2f5c384a51b06e76b9ea00b149bbe9ae54610117bd216c388ccfa13a89a757a8",
+  "format": "20261031 (KiCad 11.0)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "pic_programmer.physics.toml",
+  "sha256": "7f7fd920ce1fe6d2b6484725d9786c951729b69011a853cbef996f313e172d45"
+ },
+ "command": "kicad-physics impedance pic_programmer.kicad_pcb",
+ "check": "impedance",
+ "solver": "kicad-physics 2D field solver (finite differences on three grids, carried to the limit)",
+ "status": "ok",
+ "impedance": [
+  {
+   "name": "Drive of Q1",
+   "status": "ok",
+   "kind": "single",
+   "nets": ["Net-(R8-Pad1)"],
+   "target_ohm": 130.0,
+   "tolerance_pct": 20.0,
+   "length_mm": 55.06,
+   "rows": [
+    {
+     "n": 1,
+     "layer": "F.Cu",
+     "width_mm": 0.5,
+     "length_mm": 39.22,
+     "planes": [
+      {
+       "layer": "B.Cu",
+       "net": "GND",
+       "side": "below",
+       "mm": 1.51
+      }
+     ],
+     "ohm": 105.31,
+     "er_eff": 3.045,
+     "ps_mm": 5.821,
+     "off_pct": -19.0,
+     "on_target": true
+    },
+    {
+     "n": 2,
+     "layer": "F.Cu",
+     "width_mm": 0.5,
+     "length_mm": 13.01,
+     "planes": [],
+     "ohm": null,
+     "why": "no plane on either side of the track",
+     "off_pct": null,
+     "on_target": false
+    }
+   ],
+   "vias": 0,
+   "notes": ["the stack-up gives the solder mask's thickness and not its permittivity: 3.3 was taken"],
+   "at_holes_mm": 2.83,
+   "ohm": 105.31,
+   "delay_ps": 228.3,
+   "low_ohm": 105.31,
+   "high_ohm": 105.31,
+   "no_plane_mm": 13.01,
+   "off_mm": 13.01,
+   "allowed_mm": 33.03,
+   "plot": "line1_Drive_of_Q1.png"
+  }
+ ],
+ "impedance_since": {
+  "record": "2026-12-31T21:12:32Z",
+  "board_changed": false,
+  "impedance": [
+   {
+    "name": "Drive of Q1",
+    "change": "same",
+    "was_ohm": 105.31,
+    "was_status": "ok"
+   }
+  ],
+  "removed": []
+ }
+}
