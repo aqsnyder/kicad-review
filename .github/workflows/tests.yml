@@ -115,4 +115,8 @@ jobs:
         run: |
           export KICAD_CLI="$PROGRAMFILES\KiCad\10.0\bin\kicad-cli.exe"
           pytest -q -rs tests/test_gate_kicad.py tests/test_pages_kicad.py tests/test_solid_kicad.py
-          for i in 1 2 3 4 5 6 7 8; do pytest -q -rs tests/test_gate_kicad.py || failed=yes; done; [ -z "$failed" ]
+          for n in 1 2 3; do
+            ( export KICAD_CONFIG_HOME="$RUNNER_TEMP/config$n"
+              for i in $(seq 14); do pytest -q --basetemp="$RUNNER_TEMP/t$n" tests/test_gate_kicad.py || touch failed; done
+            ) > "log$n.txt" 2>&1 &
+          done; wait; cat log?.txt; [ ! -e failed ]

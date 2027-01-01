@@ -22,7 +22,7 @@ from functools import partial
 from pathlib import Path, PurePosixPath
 
 from .errors import ReviewError
-from .project import no_link, program, read_file, read_text
+from .project import no_link, patiently, program, read_file, read_text
 from .text import unescape
 
 OLDEST = 9                      # the first KiCad that can do all of this
@@ -319,7 +319,7 @@ def _made(folder):
 def _new(file):
     """The path of a file to make: an old one must not be taken for it."""
     file = _path(file)
-    file.unlink(missing_ok=True)
+    patiently(file.unlink, True)
     return file
 
 
@@ -422,9 +422,9 @@ def _put_back(file, was):
         if _bytes(file) == was:                         # also on a disk where nothing can be changed
             return
         if was is None:
-            file.unlink()
+            patiently(file.unlink)
         else:
-            file.write_bytes(was)
+            patiently(file.write_bytes, was)
     except OSError as e:
         raise ReviewError(f"KiCad has changed {file.name} in the project, and it cannot be put back: "
                           f"{e.strerror}") from None

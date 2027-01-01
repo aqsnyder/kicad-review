@@ -17,6 +17,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import time
 import uuid
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -32,6 +33,7 @@ BIGGEST = 500_000_000           # bytes: a file of a design is smaller
 STAND_IN = b"version https://git-lfs.github.com/"       # how a file starts that Git LFS has not fetched
 # What git may not use here: the settings of a repository can name programs, for what has changed and for a signature
 CAREFUL = ("-c", "core.fsmonitor=false", "-c", "safe.bareRepository=explicit", "-c", "log.showSignature=false")
+AGAIN = (0.1, 0.2, 0.4, 0.6, 0.7) if os.name == "nt" else ()       # seconds, see patiently()
 
 
 @dataclass
@@ -202,11 +204,22 @@ def write_files(files):
                 with suppress(OSError):                 # a shared disk can keep no rights, or refuse to change them
                     shutil.copymode(path, new[path])    # a page that only its owner may read stays so
         for path, file in new.items():
-            os.replace(file, path)
+            patiently(os.replace, file, path)
     finally:
         for file in new.values():
             if file.exists():
-                file.unlink()
+                patiently(file.unlink)
+
+
+def patiently(act, *args):
+    """Give a file another name, write it anew or delete it. Windows refuses that as long as another program has the file
+    open, and a virus scanner or a cloud folder opens one that has just been written for a moment. So try it again."""
+    for wait in AGAIN:
+        try:
+            return act(*args)
+        except PermissionError:
+            time.sleep(wait)
+    return act(*args)
 
 
 def sums(data):

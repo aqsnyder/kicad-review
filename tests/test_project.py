@@ -3,6 +3,7 @@ import hashlib
 import os
 import re
 import subprocess
+from contextlib import nullcontext
 from pathlib import Path, PureWindowsPath
 
 import pytest
@@ -189,6 +190,24 @@ def test_a_disk_that_lets_nobody_change_the_rights_of_a_file_is_written_to(tmp_p
     monkeypatch.setattr(os, "chmod", refuse)
     project.write_files({tmp_path / "page": b"new"})
     assert [(f.name, f.read_bytes()) for f in tmp_path.iterdir()] == [("page", b"new")]
+
+
+@pytest.mark.parametrize("times", [3, 4])
+def test_a_file_that_another_program_has_open_for_a_moment_is_written_after_it(tmp_path, monkeypatch, times):
+    """On Windows a virus scanner or a cloud folder does so with a file that has just been written."""
+    held, replace = [None] * times, os.replace
+
+    def refuse_at_first(*names):
+        if held:
+            raise held.pop() or PermissionError(13, "Access is denied")
+        replace(*names)
+
+    files(tmp_path, "page")
+    monkeypatch.setattr(project, "AGAIN", (0, 0, 0))
+    monkeypatch.setattr(os, "replace", refuse_at_first)
+    with pytest.raises(PermissionError) if times > 3 else nullcontext():
+        project.write_files({tmp_path / "page": b"new"})
+    assert [(f.name, f.read_bytes()) for f in tmp_path.iterdir()] == [("page", b"x" if times > 3 else b"new")]
 
 
 @pytest.mark.parametrize("folder, name, other", [
