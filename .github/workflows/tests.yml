@@ -115,8 +115,8 @@ jobs:
         run: |
           export KICAD_CLI="$PROGRAMFILES\KiCad\10.0\bin\kicad-cli.exe"
           pytest -q -rs tests/test_gate_kicad.py tests/test_pages_kicad.py tests/test_solid_kicad.py
-          for n in 1 2 3; do
-            ( export KICAD_CONFIG_HOME="$RUNNER_TEMP/config$n"
-              for i in $(seq 14); do pytest -q --basetemp="$RUNNER_TEMP/t$n" tests/test_gate_kicad.py || touch failed; done
-            ) > "log$n.txt" 2>&1 &
-          done; wait; cat log?.txt; [ ! -e failed ]
+      - name: Only for a while, several KiCads that read the same schematic at the same time
+        if: success() || failure()
+        run: |
+          export KICAD_CLI="$PROGRAMFILES\KiCad\10.0\bin\kicad-cli.exe"
+          python .github/turns.py

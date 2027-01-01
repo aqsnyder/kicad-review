@@ -17,7 +17,7 @@ import sys
 import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from functools import partial
 from pathlib import Path, PurePosixPath
 
@@ -30,6 +30,10 @@ LIMIT = 600                     # seconds
 THEME = "_builtin_default"      # KiCad's own colours, so that a page looks the same whoever makes it
 REPORT = "--format", "json", "--severity-all", "--units", "mm"
 OURS = "kicad-review-"          # how the names of our own temporary folders start
+
+# KiCad opens every sheet for writing for a moment, to see whether it may change it. On Windows no other KiCad can read
+# the sheet just then: it leaves the sheet out and does not say so. So there only one at a time reads a schematic.
+TAKE_TURNS, _turn = os.name == "nt", threading.Lock()
 
 # A board with one text and a custom rule that the text breaks: if KiCad finds that, it has read the rule
 TRIAL_BOARD = """(kicad_pcb (version {}) (generator "kicad-review") {}
@@ -238,7 +242,8 @@ class KiCad:
         """Let KiCad do a command with a file of a project."""
         file = _there(file)
         doing = f"KiCad {self.version} ({command} {file.name})"
-        with _untouched(file):
+        reads_sheets = command.startswith("sch ") or "--schematic-parity" in options
+        with _untouched(file), _turn if TAKE_TURNS and reads_sheets else nullcontext():
             run = self._call([*command.split(), *options, file], doing)
             code = run.returncode
             if code in ok:

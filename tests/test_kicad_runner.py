@@ -229,7 +229,8 @@ def writes_settings(code=0, meet=None):
 
 
 @pytest.mark.parametrize("before", [None, b"old\r\n"])
-def test_the_view_settings_are_put_back_when_the_last_run_is_over(fake, before):
+def test_the_view_settings_are_put_back_when_the_last_run_is_over(fake, monkeypatch, before):
+    monkeypatch.setattr(kicad, "TAKE_TURNS", False)
     k = fake(writes_settings(meet=threading.Barrier(2)))            # both runs are at work at the same time
     settings = k.root.with_suffix(".kicad_prl")
     if before:
@@ -237,6 +238,31 @@ def test_the_view_settings_are_put_back_when_the_last_run_is_over(fake, before):
     assert kicad.together([lambda: k.erc(k.root), lambda: k.netlist(k.root)]) == [{}, "{}"]
     assert (settings.read_bytes() if settings.exists() else None) == before
     assert not kicad._projects
+
+
+def test_on_windows_only_one_kicad_at_a_time_reads_the_schematic(fake, monkeypatch):
+    """If two do so at once there, one of them can miss a sheet, and it does not say so."""
+    monkeypatch.setattr(kicad, "TAKE_TURNS", True)
+    at_work, most = [], []
+
+    def does(args, out, file):
+        at_work.append(args)
+        most.append(len(at_work))
+        time.sleep(0.02)
+        at_work.remove(args)
+        return checks(*FOUND)(args, out, file)
+
+    k = fake(does)
+    kicad.together([lambda: k.drc(k.board), lambda: k.erc(k.root), lambda: k.netlist(k.root)])
+    assert most == [1, 1, 1]
+
+
+def test_a_board_without_a_schematic_waits_for_nobody(fake, monkeypatch):
+    monkeypatch.setattr(kicad, "TAKE_TURNS", True)
+    k = fake(writes_settings(meet=threading.Barrier(2)))
+    board = k.board.with_name("alone.kicad_pcb")
+    board.touch()
+    assert kicad.together([lambda: k.erc(k.root), lambda: k.drc(board)]) == [{}, {"variant": ""}]
 
 
 def test_where_nothing_can_be_written_there_is_nothing_to_put_back(fake, monkeypatch):
