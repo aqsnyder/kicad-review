@@ -73,6 +73,7 @@ def test_a_browser_that_keeps_nothing_says_so_whatever_comes_first(leave, tmp_pa
     dan.locator("#toast", has_text="beside the board").wait_for()
     assert said in toast(dan)
     write(dan, "After the file was saved")
+    dan.locator("#toast", has_text=said).wait_for()
     assert toast(dan) == said + " Save the notes file before you close the page."
 
 

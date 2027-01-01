@@ -141,8 +141,9 @@ function dialog(title, content, buttons, keep = () => false) {
     $("button", sure).focus();
   };
   // Esc is taken as a key, wherever it is pressed: a browser may close a window at the second Esc without asking the page.
-  const esc = e => { if (e.key === "Escape" && box === $$("dialog").at(-1)) { e.preventDefault(); e.stopPropagation();
-    leave(); } };
+  // A window that was closed a moment ago is still there, but not open.
+  const esc = e => { if (e.key === "Escape" && box.open && box === $$("dialog[open]").at(-1)) { e.preventDefault();
+    e.stopPropagation(); leave(); } };
   box.append(h("header", null, h("h2", null, title), h("button", {class: "x", title: "Close", onclick: leave}, "✕")),
     h("div", {class: "body"}, content), sure,
     h("footer", null, buttons.map(([text, act, kind]) =>

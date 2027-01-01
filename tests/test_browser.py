@@ -1886,6 +1886,16 @@ FOCUS = """() => {
     return [n === document.body || seen, n.outerHTML.slice(0, 120)]; }"""
 
 
+def in_sight(p):
+    """(Can what has the focus be seen? its HTML). Some browsers need a moment to scroll there."""
+    for _ in range(20):
+        seen, what = p.evaluate(FOCUS)
+        if seen:
+            break
+        p.wait_for_timeout(50)
+    return seen, what
+
+
 @pytest.mark.parametrize("width, height", [(1280, 700), (390, 780)])
 def test_what_has_the_focus_can_be_seen(show, file, width, height):
     p = show(file, "#finding=DRC-clearance-22222222", viewport={"width": width, "height": height})
@@ -1898,7 +1908,7 @@ def test_what_has_the_focus_can_be_seen(show, file, width, height):
             been = set()
             while (stop := p.evaluate(now)) not in been:
                 been.add(stop)
-                seen, what = p.evaluate(FOCUS)
+                seen, what = in_sight(p)
                 assert seen, (tab, key, what)
                 p.keyboard.press(key)
             assert len(been) > 20
@@ -1911,7 +1921,7 @@ def test_a_row_of_the_parts_list_is_never_hidden_under_the_head_of_the_table(sho
     p.locator("#parts tbody tr").last.focus()
     for _ in range(45):
         p.keyboard.press("Shift+Tab")
-        seen, what = p.evaluate(FOCUS)
+        seen, what = in_sight(p)
         assert seen and "<tr" in what, what
 
 
@@ -1968,6 +1978,15 @@ def test_the_bar_between_the_drawings_is_moved_with_the_keys_and_with_the_mouse(
     p.mouse.move(whole["x"] + whole["width"] * .3, whole["y"] + whole["height"] * .3, steps=4)
     p.mouse.up()
     assert room() == pytest.approx(whole[side] * .3, abs=6)
+
+
+def test_escape_right_after_a_window_was_closed_is_for_the_page(show, file):
+    """A browser says a moment later that a window is closed, and on a busy computer a key can come first."""
+    p = show(file, "#finding=DRC-clearance-11111111")
+    p.click("#saving")
+    p.evaluate("""() => { document.querySelector("dialog footer button").click();
+        document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true})); }""")
+    assert selected(p) is None
 
 
 def test_escape_ends_one_thing_after_the_other(show, file):

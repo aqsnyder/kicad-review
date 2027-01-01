@@ -821,7 +821,7 @@ WRONG_FORM = "something in it has the wrong form."
 @pytest.mark.parametrize("text, reason", [
     (b"", "it is damaged from line 1 on (Expecting value)."), (b"{\n", "it is damaged from line 2 on (Expecting"),
     (b"\xef\xbb\xbf{}", "it is damaged from line 1 on (Unexpected UTF-8 BOM"),
-    (b"\xff\xfe{}", "it is not a text in UTF-8."), (b"[" * 100_000, WRONG_FORM), (b"[]", WRONG_FORM),
+    (b"\xff\xfe{}", "it is not a text in UTF-8."), (b"[" * 100_000 + b"]" * 100_000, WRONG_FORM), (b"[]", WRONG_FORM),
     (b"null", WRONG_FORM), (b'{"rails": [1]}', WRONG_FORM), (b'{"rails": {"a": 1}, "status": "ok"}', WRONG_FORM),
     (b"{}", "it holds no results."), (b'{"schema": 1, "status": "ok"}', "it holds no results."),
     (b'{"check": "loops", "loops": [{"name": "a"}]}', "it is a record of the check loops.")])

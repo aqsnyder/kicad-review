@@ -11,6 +11,7 @@ import os
 import re
 import tempfile
 from collections import Counter
+from contextlib import suppress
 from pathlib import Path
 
 from . import __version__, notes, studies, tell
@@ -177,8 +178,11 @@ def _load(path):
             raise ValueError
         if not _follows(was) or any(Path(file).anchor for file in _sums(was)):      # a whole path is never written here
             raise ValueError
-        for file in _sums(was):
-            (path.parent / file).is_file()              # an error if no file can have this name
+        for file in _sums(was):                         # can a file have this name?
+            if any(len(name) > 255 for name in Path(file).parts):
+                raise ValueError
+            with suppress(FileNotFoundError, NotADirectoryError):
+                (path.parent / file).stat()
     except (OSError, ValueError, LookupError, TypeError, AttributeError, RecursionError):
         raise ReviewError(f"{name} is damaged: `kicad-review check` writes it again") from None
     return was
