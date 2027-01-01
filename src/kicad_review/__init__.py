@@ -1,3 +1,3 @@
-"""Interactive side-by-side design review workbench for KiCad projects."""
+"""Review a KiCad design before it is ordered. The command line is in cli.py, one review in review.py."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

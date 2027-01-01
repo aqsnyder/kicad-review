@@ -1,0 +1,25 @@
+# Limits that this demo board keeps, for the test data of kicad-review
+
+[[loop]]
+name = "Input of the regulator"
+port = "U2:1-8"
+path = ["C21:2-1"]
+max_nH = 3
+current_A = 0.5
+edge_ns = 5
+switch_kHz = 500
+node_pF = 200
+max_overshoot_V = 2
+max_dBuV_m = 40
+
+[[loop]]
+name = "Second pad of the regulator"
+port = "U2:3-8"
+path = ["C21:2-1"]
+
+[[coupling]]
+name = "Input into second pad"
+from = "Input of the regulator"
+to = "Second pad of the regulator"
+max_nH = 5
+max_mV = 500

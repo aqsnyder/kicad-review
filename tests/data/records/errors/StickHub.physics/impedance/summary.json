@@ -1,0 +1,34 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T22:29:45Z",
+ "board": {
+  "file": "StickHub.kicad_pcb",
+  "sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+  "format": "20250907 (KiCad 9.99)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "StickHub.physics.toml",
+  "sha256": "44f9c37f2e66b99fcacd7baff12f905adaa944fb7d2568923605a64b39bccc5a"
+ },
+ "command": "kicad-physics impedance StickHub.kicad_pcb",
+ "check": "impedance",
+ "solver": "kicad-physics 2D field solver (finite differences on three grids, carried to the limit)",
+ "status": "fail",
+ "impedance": [
+  {
+   "name": "USB wrong net",
+   "status": "error",
+   "detail": "no track on the board is on a net named '/DX-'"
+  },
+  {
+   "name": "Not told what",
+   "status": "error",
+   "detail": "give either nets = [\"NET\", ...] for single tracks or pair = [\"NET_P\", \"NET_N\"]"
+  }
+ ]
+}

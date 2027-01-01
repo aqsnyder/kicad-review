@@ -1,0 +1,17 @@
+# A KiCad demo that is not routed to the end, for the test data of kicad-review
+[selftest]
+unrouted = ["GND"]
+
+[[rail]]
+name = "12 V to the first amplifier"
+from = "J5:1"
+to = "IC1:8"
+current_A = 0.2
+max_drop_mV = 50
+
+[[rail]]
+name = "12 V from C39 to its amplifier"
+from = "C39:2"
+to = "IC5:8"
+current_A = 0.01
+max_drop_mV = 5

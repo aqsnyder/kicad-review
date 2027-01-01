@@ -1,0 +1,176 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T22:57:32Z",
+ "board": {
+  "file": "StickHub.kicad_pcb",
+  "sha256": "1c5e92e491de176d7823382f81a8d7b83f854c69b7a20980ef804c0ef008f888",
+  "format": "20250907 (KiCad 9.99)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "StickHub.physics.toml",
+  "sha256": "423a24bd84e35deee94a1ff541ea34f3ea65263ee0c3ae889afbbe4e7c564806"
+ },
+ "command": "kicad-physics clearance StickHub.kicad_pcb",
+ "check": "clearance",
+ "status": "fail",
+ "clearance": {
+  "status": "under",
+  "standard": "IPC-2221B table 6-1",
+  "nets": [
+   {
+    "net": "VIN",
+    "volts": 300.0,
+    "status": "under",
+    "under": 5,
+    "looked_mm": 0.8,
+    "closest": {
+     "volts": 300.0,
+     "layer": "B.Cu",
+     "rule": "A6",
+     "mm": 0.15,
+     "need_mm": 0.8,
+     "between": ["pad JP1:2", "a pour"],
+     "x": 158.069,
+     "y": 104.102,
+     "to": "GND"
+    }
+   }
+  ],
+  "findings": [
+   {
+    "a": "GND",
+    "b": "VIN",
+    "volts": 300.0,
+    "layer": "B.Cu",
+    "rule": "A6",
+    "mm": 0.15,
+    "need_mm": 0.8,
+    "margin_mm": -0.65,
+    "between": ["a pour", "pad JP1:2"],
+    "x": 158.069,
+    "y": 104.102,
+    "same_part": null,
+    "n": 1,
+    "accepted": false
+   },
+   {
+    "a": "Net-(J1-Pin_1)",
+    "b": "VIN",
+    "volts": 300.0,
+    "layer": "B.Cu",
+    "rule": "A6",
+    "mm": 0.15,
+    "need_mm": 0.8,
+    "margin_mm": -0.65,
+    "between": ["pad JP1:1", "pad JP1:2"],
+    "x": 157.3,
+    "y": 105.75,
+    "same_part": "JP1",
+    "n": 2,
+    "accepted": false
+   },
+   {
+    "a": "+5V",
+    "b": "VIN",
+    "volts": 300.0,
+    "layer": "B.Cu",
+    "rule": "A6",
+    "mm": 0.27,
+    "need_mm": 0.8,
+    "margin_mm": -0.53,
+    "between": ["pad U2:5", "pad U2:3"],
+    "x": 155.501,
+    "y": 106.451,
+    "same_part": "U2",
+    "n": 3,
+    "accepted": false
+   },
+   {
+    "a": "Net-(U2-CAP)",
+    "b": "VIN",
+    "volts": 300.0,
+    "layer": "B.Cu",
+    "rule": "A6",
+    "mm": 0.531,
+    "need_mm": 0.8,
+    "margin_mm": -0.269,
+    "between": ["pad U2:7", "pad U2:3"],
+    "x": 154.83,
+    "y": 105.898,
+    "same_part": "U2",
+    "n": 4,
+    "accepted": false
+   },
+   {
+    "a": "GND",
+    "b": "VIN",
+    "volts": 300.0,
+    "layer": "B.Cu",
+    "rule": "B4",
+    "mm": 0.15,
+    "need_mm": 0.4,
+    "margin_mm": -0.25,
+    "between": ["a pour", "a track"],
+    "x": 155.442,
+    "y": 103.883,
+    "same_part": null,
+    "n": 5,
+    "accepted": false
+   }
+  ],
+  "listed": 5,
+  "accepted": 0,
+  "settings": {
+   "coated": true,
+   "conformal": false,
+   "altitude_m": 0.0,
+   "rules_above_mm": 0.15,
+   "rules_from": "the largest clearance of a net class in StickHub.kicad_pro"
+  },
+  "notes": [],
+  "rules": "# Clearances by voltage, written by kicad-physics from the [clearance] table of the sidecar file.\n# Spacings: IPC-2221B table 6-1. Paste below the (version 1) line of the project's .kicad_dru",
+  "plot": "clearance.png"
+ },
+ "clearance_since": {
+  "record": "2026-12-31T22:56:42Z",
+  "board_changed": true,
+  "new": [
+   {
+    "a": "+5V",
+    "b": "VIN",
+    "layer": "B.Cu",
+    "rule": "A6"
+   },
+   {
+    "a": "GND",
+    "b": "VIN",
+    "layer": "B.Cu",
+    "rule": "A6"
+   },
+   {
+    "a": "GND",
+    "b": "VIN",
+    "layer": "B.Cu",
+    "rule": "B4"
+   },
+   {
+    "a": "Net-(J1-Pin_1)",
+    "b": "VIN",
+    "layer": "B.Cu",
+    "rule": "A6"
+   },
+   {
+    "a": "Net-(U2-CAP)",
+    "b": "VIN",
+    "layer": "B.Cu",
+    "rule": "A6"
+   }
+  ],
+  "gone": []
+ }
+}

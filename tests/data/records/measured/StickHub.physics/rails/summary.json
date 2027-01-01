@@ -1,0 +1,73 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T21:23:51Z",
+ "board": {
+  "file": "StickHub.kicad_pcb",
+  "sha256": "eee1c88ee02d0101851c50e430fd98b18440ed828d633e6e3973a07cda1d34ce",
+  "format": "20241229 (KiCad 9.0)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "StickHub.physics.toml",
+  "sha256": "99d795e8139f68c084356603b8f10162da85cb6405963756380fe19b4668b18e"
+ },
+ "command": "kicad-physics rails StickHub.kicad_pcb",
+ "check": "rails",
+ "solver": "built in: the copper as a resistor network, solved directly (SciPy)",
+ "status": "ok",
+ "rails": [
+  {
+   "name": "3.3 V to the hub",
+   "net": "+3.3V",
+   "current_A": 0.1,
+   "temp_C": 25.0,
+   "plating_um": 20.0,
+   "mesh_mm": 0.25,
+   "sources": ["U1:15"],
+   "drop_mV": 0.173,
+   "loss_mW": 0.02,
+   "nodes": 440,
+   "R_mOhm": 1.7316,
+   "loads": [
+    {
+     "pads": "C8:1",
+     "A": 0.1,
+     "drop_mV": 0.173
+    }
+   ],
+   "peak_A_mm2": 15.2,
+   "peak_at": {
+    "layer": "B.Cu",
+    "x": 155.25,
+    "y": 101.25
+   },
+   "shares": {
+    "from": [
+     {
+      "pad": "U1:15",
+      "A": 0.1
+     }
+    ],
+    "to": [
+     {
+      "pad": "C8:1",
+      "A": 0.1
+     }
+    ]
+   },
+   "mesh_check": {
+    "mesh_mm": 0.5,
+    "drop_mV": 0.221,
+    "moved_pct": 27.7
+   },
+   "notes": ["the drop moves 28 % between a 0.5 mm and a 0.25 mm grid: the copper has detail that grid does not settle. Set mesh = 0.125 for this rail"],
+   "over": [],
+   "status": "ok",
+   "plot": "rail1_3_3_V_to_the_hub.png"
+  }
+ ]
+}

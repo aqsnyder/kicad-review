@@ -1,0 +1,68 @@
+{
+ "schema": 1,
+ "check": "spice",
+ "tool": {
+  "name": "kicad-spice",
+  "version": "0.1.0.dev0"
+ },
+ "generated": "2026-12-31T21:18:23Z",
+ "schematic": {
+  "file": "complex_hierarchy.kicad_sch",
+  "sha256": "bbf03e7b8fe067991b87ac438161e1b2d896efb69577b9844b12e18070f87293",
+  "files": ["complex_hierarchy.kicad_sch", "ampli_ht.kicad_sch"],
+  "git": null
+ },
+ "sidecar": {
+  "file": "complex_hierarchy.spice.toml",
+  "sha256": "8b19fa3fd4905127f6858aa6b76a74678489d3b984edf7231cdf11d808723244"
+ },
+ "models_sha256": "177076a2dbf82c97156068c86302d40e70669e8735092cf3a7d71fade59254cd",
+ "simulator": "ngspice 42",
+ "netlist_tool": "10.0.9",
+ "command": "kicad-spice run complex_hierarchy.kicad_sch",
+ "circuit": "Supply input",
+ "status": "ok",
+ "passed": true,
+ "parts": ["D101", "R204"],
+ "models": {
+  "D101": "1N4007"
+ },
+ "placeholders": {},
+ "left_out": {
+  "C104": "no model"
+ },
+ "boundary": ["+12V", "Net-(Q201-E)"],
+ "nodes": {
+  "/12Vext": "n_12Vext",
+  "+12V": "n_12V",
+  "HT": "n_HT",
+  "Net-(Q201-E)": "n_Net_Q201_E"
+ },
+ "analyses": [
+  {
+   "name": "Forward drop",
+   "type": "op",
+   "checks": [
+    {
+     "probe": "D101.1",
+     "measure": "v",
+     "min": 11,
+     "max": 11.7,
+     "value": 11.2428476,
+     "unit": "V",
+     "passed": true,
+     "since": "same"
+    }
+   ],
+   "voltages": {
+    "+12V": 11.2428476,
+    "D101.1": 11.2428476
+   }
+  }
+ ],
+ "since": {
+  "record": "2026-12-31T21:18:02Z",
+  "changed": ["the sidecar"],
+  "moved": 0
+ }
+}

@@ -1,0 +1,106 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T22:29:42Z",
+ "board": {
+  "file": "StickHub.kicad_pcb",
+  "sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+  "format": "20250907 (KiCad 9.99)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "StickHub.physics.toml",
+  "sha256": "44f9c37f2e66b99fcacd7baff12f905adaa944fb7d2568923605a64b39bccc5a"
+ },
+ "command": "kicad-physics rails StickHub.kicad_pcb",
+ "check": "rails",
+ "solver": "built in: the copper as a resistor network, solved directly (SciPy)",
+ "status": "fail",
+ "rails": [
+  {
+   "name": "Not there",
+   "max_drop_mV": 3.0,
+   "status": "error",
+   "detail": "J1 has no pad '99' (it has 1, 2, 3, 4)"
+  },
+  {
+   "name": "Open one",
+   "status": "error",
+   "detail": "a rail is the copper of one net, and these pads are on 2 (+3.3V: U1:15; Net-(J1-Pin_1): J1:1). Write one rail for each net the current passes through"
+  },
+  {
+   "name": "['J1:1']",
+   "net": "Net-(J1-Pin_1)",
+   "current_A": 1.0,
+   "temp_C": 25.0,
+   "plating_um": 20.0,
+   "mesh_mm": 0.25,
+   "sources": ["J1:1"],
+   "drop_mV": 5.091,
+   "loss_mW": 5.09,
+   "nodes": 375,
+   "R_mOhm": 5.0913,
+   "loads": [
+    {
+     "pads": "JP1:1",
+     "A": 1.0,
+     "drop_mV": 5.091
+    }
+   ],
+   "peak_A_mm2": 56.1,
+   "peak_at": {
+    "layer": "B.Cu",
+    "x": 156.25,
+    "y": 107.25
+   },
+   "via_max_A": 1.0,
+   "via_at": {
+    "x": 154.5,
+    "y": 108.5
+   },
+   "vias_carrying": 1,
+   "vias": [
+    {
+     "x": 154.5,
+     "y": 108.5,
+     "hole_mm": 0.4,
+     "A": 1.0
+    }
+   ],
+   "shares": {
+    "from": [
+     {
+      "pad": "J1:1",
+      "A": 1.0
+     }
+    ],
+    "to": [
+     {
+      "pad": "JP1:1",
+      "A": 1.0
+     }
+    ]
+   },
+   "mesh_check": {
+    "mesh_mm": 0.5,
+    "drop_mV": 5.036,
+    "moved_pct": -1.1
+   },
+   "notes": [],
+   "over": [],
+   "status": "ok",
+   "plot": "rail3_J1_1.png"
+  }
+ ],
+ "senses": [
+  {
+   "name": "Bad resistor",
+   "max_error_pct": 1.0,
+   "status": "error",
+   "detail": "no part R99 on the board"
+  }
+ ]
+}

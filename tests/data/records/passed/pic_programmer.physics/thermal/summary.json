@@ -1,0 +1,128 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T21:16:48Z",
+ "board": {
+  "file": "pic_programmer.kicad_pcb",
+  "sha256": "2f5c384a51b06e76b9ea00b149bbe9ae54610117bd216c388ccfa13a89a757a8",
+  "format": "20261031 (KiCad 11.0)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "pic_programmer.physics.toml",
+  "sha256": "7f7fd920ce1fe6d2b6484725d9786c951729b69011a853cbef996f313e172d45"
+ },
+ "command": "kicad-physics thermal pic_programmer.kicad_pcb",
+ "check": "thermal",
+ "solver": "built in: the board as a network of thermal conductances, solved by conjugate gradients (SciPy)",
+ "status": "ok",
+ "heat": [
+  {
+   "name": "Programming",
+   "max_C": 120,
+   "max_rise_K": 90,
+   "part_max_C": {
+    "U3": 110,
+    "U4": 125
+   },
+   "status": "ok",
+   "ambient_C": 25.0,
+   "h_top_W_m2K": 10.0,
+   "h_bottom_W_m2K": 10.0,
+   "mesh_mm": 0.5,
+   "nodes": 126705,
+   "heat_W": 0.3544,
+   "parts_W": 0.35,
+   "hottest_C": 84.33,
+   "rise_K": 59.33,
+   "hottest": {
+    "layer": "F.Cu",
+    "x": 97.5,
+    "y": 72.0,
+    "near": "U3",
+    "pad": "U3:1"
+   },
+   "out_top_W": 0.17485,
+   "out_bottom_W": 0.17955,
+   "copper_W": 0.0044,
+   "rails": [
+    {
+     "name": "VCC to the logic",
+     "W": 0.0044,
+     "current_A": 0.35,
+     "copper_at_C": 25.0
+    }
+   ],
+   "sources": [
+    {
+     "name": "U3",
+     "W": 0.3,
+     "pads": 3,
+     "C": 66.79,
+     "hottest_C": 84.33
+    },
+    {
+     "name": "U4",
+     "W": 0.05,
+     "pads": 8,
+     "C": 31.96,
+     "hottest_C": 36.31,
+     "junction_K_W": 40.0,
+     "junction_C": 33.96
+    }
+   ],
+   "parts": [
+    {
+     "ref": "U3",
+     "C": 83.8
+    },
+    {
+     "ref": "U4",
+     "C": 36.31
+    },
+    {
+     "ref": "C1",
+     "C": 34.32
+    }
+   ],
+   "part_limits": [
+    {
+     "ref": "U3",
+     "C": 83.8,
+     "limit_C": 110.0,
+     "of": "pads"
+    },
+    {
+     "ref": "U4",
+     "C": 33.96,
+     "limit_C": 125.0,
+     "of": "junction"
+    }
+   ],
+   "mesh_check": {
+    "mesh_mm": 1.0,
+    "hottest_C": 85.68,
+    "moved_pct": 2.3
+   },
+   "notes": ["the rails were solved with their copper at 25 °C; where it is at the 84 °C found here, copper has 23 % more resistance and makes that much more heat. Set temp_C for the rails and run again"],
+   "plot": "heat1_Programming.png"
+  }
+ ],
+ "heat_since": {
+  "record": "2026-12-31T21:08:32Z",
+  "board_changed": false,
+  "heat": [
+   {
+    "name": "Programming",
+    "change": "same",
+    "was_hottest_C": 84.33,
+    "was_rise_K": 59.33,
+    "was_status": "ok"
+   }
+  ],
+  "removed": []
+ }
+}

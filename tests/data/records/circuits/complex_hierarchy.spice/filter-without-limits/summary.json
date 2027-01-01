@@ -1,0 +1,58 @@
+{
+ "schema": 1,
+ "check": "spice",
+ "tool": {
+  "name": "kicad-spice",
+  "version": "0.1.0.dev0"
+ },
+ "generated": "2026-12-31T21:18:24Z",
+ "schematic": {
+  "file": "complex_hierarchy.kicad_sch",
+  "sha256": "bbf03e7b8fe067991b87ac438161e1b2d896efb69577b9844b12e18070f87293",
+  "files": ["complex_hierarchy.kicad_sch", "ampli_ht.kicad_sch"],
+  "git": null
+ },
+ "sidecar": {
+  "file": "complex_hierarchy.spice.toml",
+  "sha256": "8b19fa3fd4905127f6858aa6b76a74678489d3b984edf7231cdf11d808723244"
+ },
+ "models_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+ "simulator": "ngspice 42",
+ "netlist_tool": "10.0.9",
+ "command": "kicad-spice run complex_hierarchy.kicad_sch",
+ "circuit": "Filter without limits",
+ "status": "ok",
+ "passed": true,
+ "parts": ["C302", "C303", "R301", "R302", "R303"],
+ "models": {},
+ "placeholders": {},
+ "left_out": {},
+ "boundary": ["Net-(C301-Pad2)", "Net-(U301B-+)"],
+ "nodes": {
+  "Net-(C302-Pad1)": "n_Net_C302_Pad1",
+  "Net-(U301B-+)": "n_Net_U301B",
+  "/ampli_ht_horizontal/PIEZO_IN": "n_ampli_ht_horizontal_PIEZO_IN",
+  "Net-(C301-Pad2)": "n_Net_C301_Pad2"
+ },
+ "analyses": [
+  {
+   "name": "Response",
+   "type": "ac",
+   "checks": [
+    {
+     "probe": "Net-(U301B-+)",
+     "measure": "f_high",
+     "value": 559.308156174138,
+     "unit": "Hz",
+     "passed": null,
+     "since": "same"
+    }
+   ]
+  }
+ ],
+ "since": {
+  "record": "2026-12-31T21:18:03Z",
+  "changed": ["the sidecar"],
+  "moved": 0
+ }
+}

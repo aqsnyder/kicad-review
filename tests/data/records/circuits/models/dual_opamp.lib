@@ -1,0 +1,12 @@
+* Two ideal amplifiers in the pin order of a dual op amp, each with the noise of 100 kOhm at its input
+.subckt DUAL_OPAMP out1 inn1 inp1 vn inp2 inn2 out2 vp
+RN1 inp1 a1 100k
+RI1 a1 0 1e12
+E1 b1 0 a1 inn1 100k
+RO1 b1 out1 50
+RN2 inp2 a2 100k
+RI2 a2 0 1e12
+E2 b2 0 a2 inn2 100k
+RO2 b2 out2 50
+RS vp vn 10k
+.ends

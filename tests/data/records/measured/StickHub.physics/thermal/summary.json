@@ -1,0 +1,76 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T21:23:53Z",
+ "board": {
+  "file": "StickHub.kicad_pcb",
+  "sha256": "eee1c88ee02d0101851c50e430fd98b18440ed828d633e6e3973a07cda1d34ce",
+  "format": "20241229 (KiCad 9.0)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "StickHub.physics.toml",
+  "sha256": "99d795e8139f68c084356603b8f10162da85cb6405963756380fe19b4668b18e"
+ },
+ "command": "kicad-physics thermal StickHub.kicad_pcb",
+ "check": "thermal",
+ "solver": "built in: the board as a network of thermal conductances, solved by conjugate gradients (SciPy)",
+ "status": "ok",
+ "heat": [
+  {
+   "name": "Hub alone",
+   "status": "ok",
+   "ambient_C": 25.0,
+   "h_top_W_m2K": 10.0,
+   "h_bottom_W_m2K": 10.0,
+   "mesh_mm": 0.5,
+   "nodes": 8691,
+   "heat_W": 0.2,
+   "parts_W": 0.2,
+   "hottest_C": 71.48,
+   "rise_K": 46.48,
+   "hottest": {
+    "layer": "B.Cu",
+    "x": 148.0,
+    "y": 95.0,
+    "near": "U1",
+    "pad": "U1:44"
+   },
+   "out_top_W": 0.09808,
+   "out_bottom_W": 0.10192,
+   "sources": [
+    {
+     "name": "U1",
+     "W": 0.2,
+     "pads": 48,
+     "C": 53.9,
+     "hottest_C": 71.48
+    }
+   ],
+   "parts": [
+    {
+     "ref": "U1",
+     "C": 71.48
+    },
+    {
+     "ref": "R4",
+     "C": 60.86
+    },
+    {
+     "ref": "R13",
+     "C": 60.14
+    }
+   ],
+   "mesh_check": {
+    "mesh_mm": 1.0,
+    "hottest_C": 70.77,
+    "moved_pct": -1.5
+   },
+   "notes": [],
+   "plot": "heat1_Hub_alone.png"
+  }
+ ]
+}

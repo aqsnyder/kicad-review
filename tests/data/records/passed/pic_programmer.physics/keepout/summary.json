@@ -1,0 +1,116 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T21:16:47Z",
+ "board": {
+  "file": "pic_programmer.kicad_pcb",
+  "sha256": "2f5c384a51b06e76b9ea00b149bbe9ae54610117bd216c388ccfa13a89a757a8",
+  "format": "20261031 (KiCad 11.0)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "pic_programmer.physics.toml",
+  "sha256": "7f7fd920ce1fe6d2b6484725d9786c951729b69011a853cbef996f313e172d45"
+ },
+ "command": "kicad-physics keepout pic_programmer.kicad_pcb",
+ "check": "keepout",
+ "status": "ok",
+ "keepouts": [
+  {
+   "name": "Middle of the board",
+   "status": "ok",
+   "what": "a box",
+   "box": [100.0, 60.0, 140.0, 100.0],
+   "area_mm2": 1600.0,
+   "copper_mm2": 1423.673,
+   "max_mm2": 1500.0,
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "copper_mm2": 81.694,
+     "copper": [
+      {
+       "net": "VCC",
+       "mm2": 19.407,
+       "what": "a track, pad C1:1, pad U4:5, pad R14:1, pad U3:3 and pad L1:2"
+      },
+      {
+       "net": "GND",
+       "mm2": 12.68,
+       "what": "pad C2:2, pad U4:6, pad U4:7, pad R15:2, pad U3:2 and pad C3:2"
+      },
+      {
+       "net": "Net-(R8-Pad1)",
+       "mm2": 8.468,
+       "what": "4 tracks and pad R8:1"
+      }
+     ]
+    },
+    {
+     "layer": "B.Cu",
+     "copper_mm2": 1341.979,
+     "copper": [
+      {
+       "net": "GND",
+       "mm2": 1164.365,
+       "what": "pad C2:2, pad U4:6, pad U4:7, pad R15:2, pad U3:2, pad C3:2 and a pour"
+      },
+      {
+       "net": "VCC",
+       "mm2": 94.302,
+       "what": "22 tracks, pad C1:1, pad U4:5, pad R14:1, pad U3:3 and pad L1:2"
+      },
+      {
+       "net": "Net-(U4-FB+)",
+       "mm2": 18.746,
+       "what": "4 tracks, pad U4:2 and pad RV1:2"
+      }
+     ]
+    }
+   ],
+   "notes": [],
+   "plot": "keepout1_Middle_of_the_board.png"
+  },
+  {
+   "name": "Under the heading",
+   "status": "ok",
+   "what": "a box",
+   "box": [150.0, 130.0, 160.0, 134.0],
+   "area_mm2": 40.0,
+   "copper_mm2": 0.0,
+   "max_mm2": 0.0,
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "copper_mm2": 0.0,
+     "copper": [],
+     "nearest_mm": 11.798
+    }
+   ],
+   "notes": [],
+   "plot": "keepout2_Under_the_heading.png"
+  }
+ ],
+ "keepouts_since": {
+  "record": "2026-12-31T21:09:15Z",
+  "board_changed": false,
+  "keepouts": [
+   {
+    "name": "Middle of the board",
+    "change": "same",
+    "was_copper_mm2": 1423.673,
+    "was_status": "ok"
+   },
+   {
+    "name": "Under the heading",
+    "change": "same",
+    "was_copper_mm2": 0.0,
+    "was_status": "ok"
+   }
+  ],
+  "removed": []
+ }
+}

@@ -1,0 +1,94 @@
+# Limits that this board misses, so that every check fails.
+
+[[rail]]
+name = "VBUS plug to jumper"
+from = ["J1:1"]
+to = ["JP1:1"]
+current_A = 2.0
+max_drop_mV = 3
+max_mOhm = 1
+fault_A = 40
+fault_ms = 500
+
+[[rail]]
+name = "5V to four ports"
+from = ["U2:5"]
+loads = { "J2:1" = 0.5, "J3:1" = 0.5, "J4:1" = 0.5, "J7:1" = 0.4 }
+max_drop_mV = 5
+max_A_mm2 = 30
+max_via_A = 3
+
+[[rail]]
+name = "3V3 no limit set"
+from = ["U1:15"]
+to = ["C8:1"]
+current_A = 0.1
+
+[[rail]]
+name = "Written wrong: two nets"
+from = ["J1:1"]
+to = ["C10:1"]
+current_A = 1
+
+[[sense]]
+name = "Current into the hub"
+resistor = "JP1"
+mOhm = 5
+current_A = 2
+from = ["J1:1"]
+to = ["U2:1"]
+taps = ["JP1:1", "C21:1"]
+max_error_pct = 1
+
+[[heat]]
+name = "All ports on"
+watts = { "U2" = 0.8, "U1" = 0.6 }
+rails = ["5V to four ports"]
+ambient_C = 40
+max_C = 100
+part_max_C = { "U1" = 60, "U2" = 125 }
+
+[[heat]]
+name = "Rise limit only"
+watts = { "U1" = 0.2 }
+max_rise_K = 60
+
+[[loop]]
+name = "U2 input cap"
+port = "U2:1-8"
+path = ["C21:2-1"]
+max_nH = 2
+current_A = 3
+edge_ns = 5
+switch_kHz = 500
+node_pF = 200
+max_overshoot_V = 1
+max_dBuV_m = 20
+
+[[loop]]
+name = "U2 input cap, no limit"
+port = "U2:3-8"
+path = ["C21:2-1"]
+
+[[coupling]]
+name = "cap into cap"
+from = "U2 input cap"
+to = "U2 input cap, no limit"
+max_nH = 0.01
+
+[returns]
+max_listed = 0
+
+[[line]]
+name = "USB upstream"
+pair = ["/D+", "/D-"]
+ohm = 90
+
+[clearance]
+volts = { "VIN" = 300 }
+
+[[keepout]]
+name = "Crystal keepout"
+around = "Y1"
+margin_mm = 1
+allow_nets = ["/XI", "/XO"]

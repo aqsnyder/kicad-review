@@ -1,0 +1,64 @@
+# Limits that this demo board keeps, for the test data of kicad-review
+[selftest]
+unrouted = []
+
+[[rail]]
+name = "VCC to the logic"
+from = "U3:3"
+loads = { "U2:14" = 0.05, "U4:5" = 0.2, "Q3:3" = 0.1 }
+max_drop_mV = 20
+max_A_mm2 = 60
+fault_A = 3
+fault_ms = 1
+fault_at = "U4:5"
+
+[[rail]]
+name = "Programming voltage"
+from = "D10:1"
+to = "C3:1"
+current_A = 0.05
+max_mOhm = 50
+
+[[sense]]
+name = "Current into the sockets"
+resistor = "JP1"
+mOhm = 100
+current_A = 0.2
+from = "U3:3"
+to = "C6:1"
+taps = ["JP1:1", "JP1:2"]
+max_error_pct = 5
+
+[[heat]]
+name = "Programming"
+ambient_C = 25
+max_C = 120
+max_rise_K = 90
+part_max_C = { U3 = 110, U4 = 125 }
+watts = { U3 = 0.3, U4 = 0.05 }
+rails = ["VCC to the logic"]
+junction_K_W = { U4 = 40 }
+
+[returns]
+max_listed = 100
+accept = ["/CLOCK*"]
+
+[[line]]
+name = "Drive of Q1"
+nets = ["Net-(R8-Pad1)"]
+ohm = 130
+tolerance_pct = 20
+allow_pct = 60
+
+[clearance]
+volts = { VPP = 13 }
+
+[[keepout]]
+name = "Middle of the board"
+box = [100, 60, 140, 100]
+max_mm2 = 1500
+
+[[keepout]]
+name = "Under the heading"
+box = [150, 130, 160, 134]
+layers = ["F.Cu"]

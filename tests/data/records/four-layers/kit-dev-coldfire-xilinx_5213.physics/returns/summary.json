@@ -1,0 +1,187 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T21:23:12Z",
+ "board": {
+  "file": "kit-dev-coldfire-xilinx_5213.kicad_pcb",
+  "sha256": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+  "format": "20260206 (KiCad 10.0)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "kit-dev-coldfire-xilinx_5213.physics.toml",
+  "sha256": "0d58f654f4c990000903a39e83d57bd2d54ae1ca276191c3954f80a597ace97b"
+ },
+ "command": "kicad-physics returns kit-dev-coldfire-xilinx_5213.kicad_pcb",
+ "check": "returns",
+ "status": "fail",
+ "returns": {
+  "status": "over",
+  "track_mm": 8757.3,
+  "off_mm": 2122.1,
+  "layers": [
+   {
+    "layer": "F.Cu",
+    "planes": ["In1.Cu"],
+    "track_mm": 2673.6,
+    "off_mm": 903.9
+   },
+   {
+    "layer": "In1.Cu",
+    "planes": ["In2.Cu"],
+    "track_mm": 2633.0,
+    "off_mm": 714.4
+   },
+   {
+    "layer": "In2.Cu",
+    "planes": ["In1.Cu", "B.Cu"],
+    "track_mm": 548.9,
+    "off_mm": 87.6
+   },
+   {
+    "layer": "B.Cu",
+    "planes": ["In2.Cu"],
+    "track_mm": 2901.8,
+    "off_mm": 416.2
+   }
+  ],
+  "planes": [
+   {
+    "layer": "In1.Cu",
+    "net": "GND",
+    "pieces": 1,
+    "mm2": 9187.1
+   },
+   {
+    "layer": "In2.Cu",
+    "net": "+3.3V",
+    "pieces": 1,
+    "mm2": 10757.3
+   },
+   {
+    "layer": "B.Cu",
+    "net": "GND",
+    "pieces": 1,
+    "mm2": 9934.6
+   }
+  ],
+  "findings": [
+   {
+    "kind": "split",
+    "net": "/AN3",
+    "layer": "In2.Cu",
+    "x": 133.35,
+    "y": 107.516,
+    "run_mm": 10.33,
+    "what": "from GND on In1.Cu to GND on B.Cu",
+    "other_net": false,
+    "n": 1,
+    "accepted": false
+   },
+   {
+    "kind": "gap",
+    "net": "/XTAL",
+    "layer": "F.Cu",
+    "x": 181.932,
+    "y": 124.587,
+    "run_mm": 7.48,
+    "what": "over a gap in GND on In1.Cu",
+    "way_mm": 175.8,
+    "n": 3,
+    "accepted": false
+   },
+   {
+    "kind": "gap",
+    "net": "/XTAL",
+    "layer": "F.Cu",
+    "x": 163.007,
+    "y": 125.603,
+    "run_mm": 17.9,
+    "what": "over a gap in GND on In1.Cu",
+    "way_mm": 109.3,
+    "n": 9,
+    "accepted": false
+   },
+   {
+    "kind": "off",
+    "net": "/QSPI_CLK",
+    "layer": "In1.Cu",
+    "x": 165.003,
+    "y": 130.907,
+    "run_mm": 16.97,
+    "what": "off the edge of +3.3V on In2.Cu",
+    "n": 138,
+    "accepted": false
+   },
+   {
+    "kind": "via",
+    "net": "/TCLK",
+    "layer": "F.Cu to B.Cu",
+    "x": 83.312,
+    "y": 115.316,
+    "what": "its planes are GND on one side and +3.3V on the other, and the nearest part between them, C215, is 18.4 mm away",
+    "far_mm": 18.4,
+    "n": 274,
+    "accepted": false
+   },
+   {
+    "kind": "via",
+    "net": "/inout_user/CTS2{slash}CANH",
+    "layer": "F.Cu to B.Cu",
+    "x": 116.5,
+    "y": 70.5,
+    "what": "its planes are GND on one side and +3.3V on the other, and the nearest part between them, C216, is 15.0 mm away",
+    "far_mm": 15.0,
+    "n": 276,
+    "accepted": false
+   },
+   {
+    "kind": "via",
+    "net": "Net-(U201A-E)",
+    "layer": "F.Cu to In1.Cu",
+    "x": 95.758,
+    "y": 117.602,
+    "what": "its planes are GND on one side and +3.3V on the other, and the nearest part between them, C202, is 9.3 mm away",
+    "far_mm": 9.3,
+    "n": 291,
+    "accepted": false
+   },
+   {
+    "kind": "via",
+    "net": "Net-(U201A-E)",
+    "layer": "F.Cu to In1.Cu",
+    "x": 95.758,
+    "y": 115.062,
+    "what": "its planes are GND on one side and +3.3V on the other, and the nearest part between them, C202, is 7.8 mm away",
+    "far_mm": 7.8,
+    "n": 295,
+    "accepted": false
+   }
+  ],
+  "listed": 329,
+  "accepted": 0,
+  "counts": {
+   "split": 2,
+   "gap": 124,
+   "off": 147,
+   "via": 56
+  },
+  "layer_changes": {
+   "judged": 89,
+   "median_mm": 5.7,
+   "worst_mm": 18.4
+  },
+  "max_listed": 0,
+  "settings": {
+   "plane_mm2": 50.0,
+   "min_way_mm": 2.0,
+   "min_run_mm": 2.0,
+   "via_reach_mm": 5.0
+  },
+  "notes": [],
+  "plots": ["returns_F_Cu.png", "returns_In1_Cu.png", "returns_In2_Cu.png", "returns_B_Cu.png"]
+ }
+}

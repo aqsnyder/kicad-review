@@ -1,0 +1,42 @@
+{
+  "board": {
+    "design_settings": {
+      "rules": {
+        "min_clearance": 0.2,
+        "min_track_width": 0.2
+      },
+      "rule_severities": {
+        "lib_footprint_issues": "ignore",
+        "silk_overlap": "warning"
+      }
+    }
+  },
+  "erc": {
+    "rule_severities": {
+      "lib_symbol_issues": "ignore",
+      "footprint_link_issues": "ignore",
+      "power_pin_not_driven": "ignore"
+    }
+  },
+  "meta": {
+    "filename": "tiny.kicad_pro",
+    "version": 3
+  },
+  "net_settings": {
+    "classes": [
+      {
+        "name": "Default",
+        "clearance": 0.2,
+        "track_width": 0.25,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6,
+        "bus_width": 12
+      }
+    ],
+    "meta": {
+      "version": 4
+    }
+  },
+  "text_variables": {}
+}

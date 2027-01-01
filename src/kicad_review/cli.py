@@ -1,319 +1,308 @@
-"""Command-line interface for kicad-review (human and AI-agent friendly)."""
+"""kicad-review: look through a KiCad design before it is ordered.
 
-from __future__ import annotations
+    kicad-review build board.kicad_pcb       one HTML page: sheets, board, 3D, findings, studies and notes, linked
+    kicad-review check board.kicad_pcb       may it be ordered? KiCad's checks, the studies and the notes in one answer
+    kicad-review status board.kicad_pcb      is the last answer still right, or has something changed since? runs nothing
+    kicad-review inspect board.kicad_pcb     what is in the design, as text or as JSON
+    kicad-review guide                       how to run a review, for a person or an agent
 
+Every command also takes the project file, the root sheet or the folder of the project.
+
+Exit code 0: done, and for check and status: nothing stands in the way. 1: a finding blocks a release, or status finds no
+answer, or one that is out of date or not complete. 2: something could not be checked or read; one line says what.
+"""
 import argparse
+import errno
 import json
+import os
+import re
+import shlex
+import signal
+import subprocess
 import sys
+import tempfile
+import threading
+import traceback
 import webbrowser
+from contextlib import contextmanager, redirect_stderr, redirect_stdout, suppress
 from importlib import resources
 from pathlib import Path
-from typing import Any
 
-from . import __version__
-from .render import build_review_bundle, render_html
+from . import __version__, diff, findings, kicad, notes, page, pagedata, project, record, review, tell
+from .errors import ReviewError
+from .text import many, printable
 
-
-def _summarize_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    """Build a compact, token-efficient JSON summary suitable for humans and LLMs."""
-    meta = payload.get("meta", {})
-    pcb = payload.get("pcb") or {}
-    sch = payload.get("sch") or {}
-    spice = payload.get("spice") or {}
-    phys = payload.get("physics") or {}
-    findings = payload.get("findings") or []
-
-    sheets = [
-        {"id": s["id"], "name": s["name"], "file": s["file"], "parts": s["elec_count"], "wires": s["wire_count"]}
-        for s in sch.get("sheets", [])
-    ]
-    nets = sorted(
-        {
-            p[9]
-            for fp in pcb.get("fps", [])
-            for p in fp.get("p", [])
-            if p[9] and not p[9].startswith("unconnected")
-        }
-    )
-
-    return {
-        "meta": meta,
-        "stackup": pcb.get("stackup", {}),
-        "board_bbox_mm": pcb.get("bbox"),
-        "layers": [l["name"] for l in pcb.get("layers", [])],
-        "counts": {
-            "sheets": len(sheets),
-            "footprints": len(pcb.get("fps", [])),
-            "tracks": len(pcb.get("tracks", [])),
-            "vias": len(pcb.get("vias", [])),
-            "zones": len(pcb.get("zones", [])),
-            "nets": len(nets),
-            "renders": len(payload.get("renders", [])),
-        },
-        "sheets": sheets,
-        "nets": nets,
-        "spice": {
-            "present": bool(spice.get("present")),
-            "circuits": [
-                {
-                    "name": c["name"],
-                    "passed": c["passed"],
-                    "fresh": c["fresh"],
-                    "parts": len(c.get("parts", [])),
-                    "plots": len(c.get("plots", [])),
-                }
-                for c in spice.get("circuits", [])
-            ],
-        },
-        "physics": {
-            "present": bool(phys.get("present")),
-            "checks": [
-                {
-                    "check": c["check"],
-                    "status": c["status"],
-                    "fresh": c["fresh"],
-                    "rows": len(c.get("rows", [])),
-                    "plots": len(c.get("plots", [])),
-                }
-                for c in phys.get("checks", [])
-            ],
-        },
-        "findings": [
-            {
-                "id": f["id"],
-                "source": f.get("source"),
-                "severity": f.get("sev"),
-                "tag": f.get("tag"),
-                "title": f.get("title"),
-                "refs": f.get("refs", []),
-                "nets": f.get("nets", []),
-                "x": f.get("x"),
-                "y": f.get("y"),
-                "summary": f.get("summary", ""),
-                "action": f.get("action", ""),
-            }
-            for f in findings
-        ],
-    }
+PROG = "kicad-review"
 
 
-def _print_markdown_summary(summary: dict[str, Any]) -> None:
-    m = summary["meta"]
-    st = summary["stackup"]
-    c = summary["counts"]
-    print(f"# KiCad Review Summary: {m.get('name')} {('Rev ' + m['rev']) if m.get('rev') else ''}".strip())
-    if m.get("git"):
-        g = m["git"]
-        print(f"- Git: `{g.get('branch')}@{g.get('commit')}{'*' if g.get('dirty') else ''}`")
-    if st:
-        print(
-            f"- Stackup: `{st.get('thickness_mm')} mm` `{st.get('core_material')}`, "
-            f"`{len(summary['layers'])}` copper layers (`{', '.join(summary['layers'])}`), "
-            f"mask `{st.get('mask_color')}`, finish `{st.get('finish') or 'unspecified'}`"
-        )
-    print(
-        f"- Counts: `{c['sheets']}` sheets, `{c['footprints']}` footprints, "
-        f"`{c['nets']}` nets, `{c['tracks']}` tracks, `{c['vias']}` vias, `{c['zones']}` zones"
-    )
-    if summary["spice"]["present"]:
-        sp = ", ".join(
-            f"{x['name']} ({'PASS' if x['passed'] else 'FAIL'}, {'fresh' if x['fresh'] else 'stale'})"
-            for x in summary["spice"]["circuits"]
-        )
-        print(f"- kicad-spice: {sp}")
-    if summary["physics"]["present"]:
-        ph = ", ".join(
-            f"{x['check']} ({x['status']}, {'fresh' if x['fresh'] else 'stale'})"
-            for x in summary["physics"]["checks"]
-        )
-        print(f"- kicad-physics: {ph}")
-    print(f"\n## Findings ({len(summary['findings'])})")
-    if not summary["findings"]:
-        print("- None.")
-    for f in summary["findings"]:
-        loc = f" @ ({f['x']}, {f['y']}) mm" if f["x"] is not None and f["y"] is not None else ""
-        print(f"- **[{f['severity'].upper()} • {f['tag']}] {f['title']}**{loc}")
-        if f["summary"]:
-            print(f"  - {f['summary']}")
-        if f["action"]:
-            print(f"  - Suggestion: {f['action']}")
+def _review(args, pro, **more):
+    """(the review.Review, the diff.Version that --since names or None, [what has changed since then])"""
+    cli = None if args.no_kicad else kicad.find(args.kicad_cli)
+    if cli and args.command != "inspect" and sys.stderr.isatty():
+        print(f"KiCad {cli.version} works on {pro.name}. A large board takes minutes.", file=sys.stderr)
+
+    def make():
+        return review.make(pro, cli, args.drc, args.erc, args.notes, variant=args.variant, **more)
+
+    if args.since is None:
+        return make(), None, []
+    with tempfile.TemporaryDirectory(prefix="kicad-review-", ignore_cleanup_errors=True) as folder:
+        old = diff.version(pro, args.since, folder, cli, args.variant)          # before the work, not after it
+        r = make()
+        return r, old, diff.compare(old.review, r)
 
 
-def _cmd_build(args: argparse.Namespace) -> int:
-    project, payload = build_review_bundle(
-        args.board,
-        notes_path=Path(args.notes) if args.notes else None,
-        drc_path=Path(args.drc) if args.drc else None,
-        include_spice=not args.no_spice,
-        include_physics=not args.no_physics,
-        include_renders=not args.no_renders,
-        run_kicad_render=args.render,
-        embed_images=True,
-    )
-    out_path = (
-        Path(args.out).expanduser().resolve()
-        if args.out
-        else (project.project_dir / f"{project.name}_review.html")
-    )
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    html_str = render_html(payload)
-    out_path.write_text(html_str, encoding="utf-8")
+def _command(name, args, options, *more):
+    """A command about the same board, as it can be typed here, with these options as far as they were given."""
+    words = [PROG, name, *([args.board] if args.board != "." else [])]
+    for option in options:
+        value = getattr(args, option)
+        words += ["--" + option.replace("_", "-"), *([] if value is True else [value])] if value else []
+    if os.name != "nt":
+        return shlex.join([*words, *more])
+    line = [subprocess.list2cmdline([word]) for word in (*words, *more)]
+    return " ".join(f'"{word}"' if re.search(r"[&|^();,%]", word) and '"' not in word else word for word in line)
 
+
+def _print(data):
+    print(json.dumps(data, indent=1, ensure_ascii=False))
+
+
+def build(args):
+    pro = project.find(args.board, args.variant)
+    file = Path(args.out) if args.out else pro.page
+    page.refuse(file)                                       # before the work, not after it
+    r, old, changes = _review(args, pro, check=not args.no_checks, draw=True)
+    page.write(pagedata.make(r, r.pictures, old.title if old else "", changes), file)
+    counts = findings.counts(r.findings)
+    blocks = sum(f.blocks for f in r.findings)
+    changed = sum(c.kind != "note" for c in changes)
     if args.json:
-        summary = _summarize_payload(payload)
-        summary["output_html"] = str(out_path)
-        summary["output_bytes"] = out_path.stat().st_size
-        print(json.dumps(summary, indent=2))
+        _print({"page": str(file), "result": r.result, "blocks": blocks, "findings": counts,
+                **({"changes": changed} if old else {}), "drawn_by": r.pictures["by"]})
     else:
-        kb = out_path.stat().st_size / 1024
-        print(f"Wrote {out_path} ({kb:.1f} KB)")
-        print(
-            f"  Sheets: {len((payload.get('sch') or {}).get('sheets', []))} | "
-            f"SPICE circuits: {len(payload['spice']['circuits'])} | "
-            f"Physics checks: {len(payload['physics']['checks'])} | "
-            f"Renders: {len(payload['renders'])} | "
-            f"Findings: {len(payload['findings'])}"
-        )
+        by = f"KiCad {r.kicad.version}" if r.pictures["by"] == "kicad" else "kicad-review, simplified"
+        print(f"{file}: {file.stat().st_size / 1e6:.1f} MB, "
+              f"{many(len(r.schematic.sheets) if r.schematic else 0, 'sheet')}, {many(len(r.parts), 'part')}, drawn by {by}")
+        print(f"{many(sum(c['open'] for c in counts.values()), 'open finding')}, {blocks} blocking a release"
+              + (f". Not checked: {_unchecked(r)}" if r.result == "unchecked" else ""))
+        if old:
+            print(f"{many(changed, 'change')} since {old.title}")
+    for text in (*pro.warnings, *r.messages, *(c.title for c in changes if c.kind == "note")):
+        print(f"note: {text}", file=sys.stderr)
     if args.open:
-        webbrowser.open(out_path.as_uri())
+        webbrowser.open(file.resolve().as_uri())
     return 0
 
 
-def _cmd_inspect(args: argparse.Namespace) -> int:
-    _, payload = build_review_bundle(
-        args.board,
-        notes_path=Path(args.notes) if args.notes else None,
-        drc_path=Path(args.drc) if args.drc else None,
-        embed_images=False,
-    )
-    summary = _summarize_payload(payload)
+def _unchecked(r):
+    return "; ".join(f"{c.what}: {c.text}" for c in r.checked if c.needed and c.state != "done")
+
+
+def check(args):
+    pro = project.find(args.board, args.variant)
+    folder = None if args.no_record else Path(args.out) if args.out else pro.record
+    if folder:
+        record.refuse(folder)                               # before the work, not after it
+    r, _, _ = _review(args, pro, need=args.need)
+    wrong = [f"not everything was checked. {_unchecked(r)}"] if r.result == "unchecked" else []
+    if folder:
+        try:
+            record.write(r, folder)
+        except ReviewError as e:                            # the answer is told all the same
+            folder = None
+            wrong.append(f"{e}. Name another folder with --out, or write none with --no-record")
     if args.json:
-        print(json.dumps(summary, indent=2))
+        _print(record.summary(r))
     else:
-        _print_markdown_summary(summary)
+        see = _command("build", args, ("notes", "drc", "erc", "variant", "kicad_cli", "no_kicad"), "--open")
+        print(record.on_screen(r, see, folder))
+    if wrong:
+        raise ReviewError("; ".join(wrong))
+    return 0 if r.result == "pass" else 1
+
+
+def status(args):
+    pro = project.find(args.board, args.variant)
+    code, text, data = record.status(pro, Path(args.out) if args.out else pro.record,
+                                     _command("check", args, ("variant", "out")))
+    _print(data) if args.json else print(text)
+    return code
+
+
+def inspect(args):
+    r, old, changes = _review(args, project.find(args.board), check=False)
+    data = tell.everything(r, args.part or (), args.net or (), old, changes)
+    _print(data) if args.json else print(tell.summary(data))
     return 0
 
 
-def _cmd_check(args: argparse.Namespace) -> int:
-    _, payload = build_review_bundle(
-        args.board,
-        notes_path=Path(args.notes) if args.notes else None,
-        drc_path=Path(args.drc) if args.drc else None,
-        embed_images=False,
-    )
-    findings = payload.get("findings", [])
-    if args.json:
-        print(json.dumps(findings, indent=2))
-    else:
-        if not findings:
-            print("OK: 0 pre-fab review findings.")
-        for f in findings:
-            print(f"[{f['sev'].upper():4s}] {f['id']} ({f['tag']}): {f['title']}")
-            if f.get("action"):
-                print(f"       -> {f['action']}")
-    fail_sevs = {"high", "med"} if args.strict else {"high"}
-    has_fail = any(f.get("sev") in fail_sevs for f in findings)
-    return 1 if has_fail else 0
-
-
-def _cmd_init_notes(args: argparse.Namespace) -> int:
-    project, payload = build_review_bundle(args.board, embed_images=False)
-    out = Path(args.out) if args.out else (project.project_dir / f"{project.name}.review.toml")
-    if out.exists() and not args.force:
-        print(f"Refusing to overwrite existing {out} (pass --force to overwrite)", file=sys.stderr)
-        return 2
-    lines = [
-        f"# Design review notes for {project.name}",
-        "# Consumed automatically by `kicad-review build` and `kicad-review inspect`.",
-        "",
-    ]
-    for f in payload.get("findings", []):
-        lines.append("[[finding]]")
-        lines.append(f"title = {json.dumps(f['title'])}")
-        lines.append(f"severity = {json.dumps(f.get('sev', 'med'))}")
-        lines.append(f"tag = {json.dumps(f.get('tag', 'Review Note'))}")
-        if f.get("summary"):
-            lines.append(f"summary = {json.dumps(f['summary'])}")
-        if f.get("action"):
-            lines.append(f"action = {json.dumps(f['action'])}")
-        if f.get("refs"):
-            lines.append(f"refs = {json.dumps(f['refs'])}")
-        if f.get("nets"):
-            lines.append(f"nets = {json.dumps(f['nets'])}")
-        if f.get("x") is not None and f.get("y") is not None:
-            lines.append(f"x = {f['x']}")
-            lines.append(f"y = {f['y']}")
-        if f.get("side"):
-            lines.append(f"side = {json.dumps(f['side'])}")
-        lines.append("")
-    out.write_text("\n".join(lines), encoding="utf-8")
-    print(f"Wrote {out}")
+def guide(args):
+    print(resources.files("kicad_review").joinpath("guide.md").read_text(encoding="utf-8"))
     return 0
 
 
-def _cmd_guide(_args: argparse.Namespace) -> int:
-    text = resources.files("kicad_review").joinpath("guide.md").read_text(encoding="utf-8")
-    print(text)
-    return 0
+def _need(text):
+    words = [w for w in text.lower().replace(" ", "").split(",") if w]
+    wrong = [w for w in words if w not in (*notes.NEEDS, "nothing")]
+    if wrong or not words:
+        raise argparse.ArgumentTypeError(f"a list of {', '.join(notes.NEEDS)}, or nothing, not {text!r}")
+    return [w for w in words if w != "nothing"]
 
 
-def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(
-        prog="kicad-review",
-        description="Interactive side-by-side design review workbench for KiCad 9, 10 and 11 projects.",
-    )
-    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    sub = p.add_subparsers(dest="cmd", required=True)
+def _parser():
+    ap = argparse.ArgumentParser(prog=PROG, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--version", action="version", version=f"{PROG} {__version__}")
+    sub = ap.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
-    pb = sub.add_parser("build", help="Generate self-contained HTML design review workbench.")
-    pb.add_argument("board", help="Path to .kicad_pro, .kicad_pcb, .kicad_sch, or project directory.")
-    pb.add_argument("-o", "--out", help="Output HTML path (default: <project_dir>/<name>_review.html).")
-    pb.add_argument("--notes", help="Optional review notes TOML file (default: <board>.review.toml if present).")
-    pb.add_argument("--drc", help="Optional KiCad DRC JSON report.")
-    pb.add_argument("--render", action="store_true", help="Run kicad-cli pcb render for fresh top/bottom 3D PNGs.")
-    pb.add_argument("--no-spice", action="store_true", help="Skip embedding kicad-spice studies.")
-    pb.add_argument("--no-physics", action="store_true", help="Skip embedding kicad-physics studies.")
-    pb.add_argument("--no-renders", action="store_true", help="Skip embedding 3D photo renders.")
-    pb.add_argument("--open", action="store_true", help="Open the generated HTML in the default browser.")
-    pb.add_argument("--json", action="store_true", help="Emit structured JSON summary to stdout.")
-    pb.set_defaults(func=_cmd_build)
+    def command(name, run, text):
+        p = sub.add_parser(name, help=text, description=text)
+        p.set_defaults(run=run)
+        if name != "guide":
+            p.add_argument("board", nargs="?", default=".",
+                           help="the board, the project or its folder (default: this folder)")
+        return p
 
-    pi = sub.add_parser("inspect", help="Print a structured Markdown or JSON summary of the board and studies.")
-    pi.add_argument("board", help="Path to KiCad project or board file.")
-    pi.add_argument("--notes", help="Optional review notes TOML file.")
-    pi.add_argument("--drc", help="Optional KiCad DRC JSON report.")
-    pi.add_argument("--json", action="store_true", help="Output machine-readable JSON (ideal for AI agents).")
-    pi.set_defaults(func=_cmd_inspect)
+    def variant(p, text):
+        p.add_argument("--variant", default="", metavar="NAME", help=f"{text} this design variant (KiCad 10 and newer)")
 
-    pc = sub.add_parser("check", help="Run built-in pre-fab sanity checks (exits 1 on high-severity findings).")
-    pc.add_argument("board", help="Path to KiCad project or board file.")
-    pc.add_argument("--notes", help="Optional review notes TOML file.")
-    pc.add_argument("--drc", help="Optional KiCad DRC JSON report.")
-    pc.add_argument("--strict", action="store_true", help="Also fail on medium-severity findings.")
-    pc.add_argument("--json", action="store_true", help="Output findings as JSON.")
-    pc.set_defaults(func=_cmd_check)
+    def common(p, reports=True, since=True):
+        p.add_argument("--notes", default="", metavar="FILE", help="the notes file (default: <board>.review.toml)")
+        if since:
+            p.add_argument("--since", metavar="VERSION", help="also list what has changed since a git revision, or "
+                                                              "since a copy of the project in another folder")
+        else:
+            p.set_defaults(since=None)
+        if reports:
+            p.add_argument("--drc", default="", metavar="FILE",
+                           help="KiCad's design rule report as JSON, instead of a new one")
+            p.add_argument("--erc", default="", metavar="FILE",
+                           help="KiCad's electrical rule report as JSON, instead of a new one")
+        else:
+            p.set_defaults(drc="", erc="")
+        variant(p, "review")
+        p.add_argument("--kicad-cli", default="", metavar="FILE",
+                       help="KiCad's kicad-cli (default: that of the environment variable KICAD_CLI, else the one on the "
+                            "PATH, else the newest that is installed)")
+        p.add_argument("--no-kicad", action="store_true",
+                       help="do without KiCad: simplified drawings, and none of KiCad's rule checks")
+        p.add_argument("--json", action="store_true", help="print the result as JSON")
 
-    pn = sub.add_parser("init-notes", help="Scaffold a <board>.review.toml sidecar from current checks.")
-    pn.add_argument("board", help="Path to KiCad project or board file.")
-    pn.add_argument("-o", "--out", help="Output TOML path (default: <board>.review.toml).")
-    pn.add_argument("--force", action="store_true", help="Overwrite existing file.")
-    pn.set_defaults(func=_cmd_init_notes)
+    p = command("build", build, "make the HTML page")
+    p.add_argument("-o", "--out", default="", metavar="FILE",
+                   help="the page (default: <board>_review.html beside the board)")
+    common(p)
+    p.add_argument("--no-checks", action="store_true", help="do not let KiCad check the rules: faster, and the page says so")
+    p.add_argument("--open", action="store_true", help="open the page in the browser")
 
-    pg = sub.add_parser("guide", help="Print the usage guide for humans and AI agents.")
-    pg.set_defaults(func=_cmd_guide)
+    p = command("check", check, "say whether the design may be ordered, and write that down beside the board")
+    common(p, since=False)
+    p.add_argument("--need", type=_need, metavar="LIST", help="what must have been checked: drc, erc, physics, spice "
+                                                             "(default: drc,erc, or what the notes file says)")
+    p.add_argument("--out", default="", metavar="FOLDER", help="the folder for the record (default: <board>.review)")
+    p.add_argument("--no-record", action="store_true", help="write nothing")
 
-    return p
+    p = command("status", status, "say whether the last check passed and is still right. It runs nothing")
+    p.add_argument("--out", default="", metavar="FOLDER", help="the folder of the record (default: <board>.review)")
+    variant(p, "the last check of")
+    p.add_argument("--json", action="store_true", help="print the answer as JSON")
+
+    p = command("inspect", inspect, "tell what is in the design")
+    p.add_argument("--part", action="append", metavar="REF",
+                   help="only this part, with its pins (more than one is fine, R* too)")
+    p.add_argument("--net", action="append", metavar="NAME",
+                   help="only this net, by its full or short name (more than one is fine, VCC* too)")
+    common(p, reports=False)
+
+    command("guide", guide, "how to run a review, for a person or an agent")
+    return ap
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
+class _Printable:
+    """stdout or stderr for texts that can come from a design: these must not give orders to the terminal."""
+
+    def __init__(self, stream):
+        self.stream = stream                                # None if this program was started without it
+
+    def write(self, text):
+        if self.stream:
+            self.stream.write(printable(text))
+
+    def flush(self):
+        if self.stream:
+            self.stream.flush()
+
+    def isatty(self):
+        return bool(self.stream) and self.stream.isatty()
+
+
+@contextmanager
+def _stoppable():
+    """A signal that would end this program ends KiCad and then raises KeyboardInterrupt(its number), as Ctrl+C does, so
+    that everything which was begun is tidied up: a time limit and a cancelled job send such signals. Only the main thread
+    gets them, and what `nohup` or a program that calls main() has set for a signal stays."""
+    def stop(number, _):
+        for each in before:                                 # `timeout` sends its signal twice
+            signal.signal(each, signal.SIG_IGN)
+        kicad.stop()
+        raise KeyboardInterrupt(number)
+
+    before = {}
+    if threading.current_thread() is threading.main_thread():
+        for number in (getattr(signal, name, None) for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK")):
+            if number and signal.getsignal(number) in (signal.SIG_DFL, signal.default_int_handler):
+                before[number] = signal.signal(number, stop)
     try:
-        return int(args.func(args))
-    except FileNotFoundError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        yield
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
+        kicad.stopped.clear()
+
+
+def _run(argv):
+    """Do what the command line says. Returns the exit code. An OSError says that the output cannot be written."""
+    try:
+        if argv[:1] == ["init-notes"]:
+            raise ReviewError("init-notes is gone: write notes in the page and save them there, or see kicad-review guide")
+        if "--strict" in argv:
+            raise ReviewError("--strict is gone: a finding of severity medium never blocks. Set its rule to error in "
+                              "KiCad, or write a note of severity high")
+        args = _parser().parse_args(argv)
+        with redirect_stdout(_Printable(sys.stdout)), redirect_stderr(_Printable(sys.stderr)), _stoppable():
+            code = args.run(args)
+            sys.stdout.flush()
+            return code
+    except ReviewError as e:
+        said = " ".join(str(e).split())
+    except KeyboardInterrupt as e:
+        print(f"{PROG}: stopped", file=sys.stderr)
+        return 128 + (e.args or [signal.SIGINT])[0]
+    except OSError as e:
+        if not e.filename:
+            raise
+        said = f"{Path(str(e.filename)).name} cannot be read or written: {e.strerror}"
+    except Exception:                                       # never 1, which means that the design was checked
+        print(printable(traceback.format_exc()), end="", file=sys.stderr)
+        said = "this is a mistake in kicad-review, not in the design. Please report it with the lines above"
+    print(printable(f"{PROG}: {said}"), file=sys.stderr)
+    return 2
+
+
+def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):                 # a Windows console may know fewer letters than a design holds
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    try:
+        return _run(sys.argv[1:] if argv is None else argv)
+    except OSError as e:
+        with suppress(OSError):
+            if e.errno not in (errno.EPIPE, errno.EINVAL):          # what reads it has stopped, as `head` does; on Windows
+                print(f"{PROG}: the output or a temporary file cannot be written: {e.strerror or e}", file=sys.stderr)
+        for stream in filter(None, (sys.stdout, sys.stderr)):       # what they still hold is written at the end
+            os.dup2(os.open(os.devnull, os.O_WRONLY), stream.fileno())
         return 2
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+if __name__ == "__main__":                                  # python -m kicad_review.cli, which 0.1 was often run by
+    sys.exit(main())

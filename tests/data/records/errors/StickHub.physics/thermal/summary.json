@@ -1,0 +1,30 @@
+{
+ "schema": 1,
+ "tool": {
+  "name": "kicad-physics",
+  "version": "0.2.0"
+ },
+ "generated": "2026-12-31T22:29:44Z",
+ "board": {
+  "file": "StickHub.kicad_pcb",
+  "sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+  "format": "20250907 (KiCad 9.99)",
+  "git": null
+ },
+ "sidecar": {
+  "file": "StickHub.physics.toml",
+  "sha256": "44f9c37f2e66b99fcacd7baff12f905adaa944fb7d2568923605a64b39bccc5a"
+ },
+ "command": "kicad-physics thermal StickHub.kicad_pcb",
+ "check": "thermal",
+ "solver": "built in: the board as a network of thermal conductances, solved by conjugate gradients (SciPy)",
+ "status": "fail",
+ "heat": [
+  {
+   "name": "Unknown part",
+   "max_C": 100,
+   "status": "error",
+   "detail": "no part U99 with copper pads on the board (a `watts` key is a part, as U1, or pads of it, as U1:9)"
+  }
+ ]
+}
