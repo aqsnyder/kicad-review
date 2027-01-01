@@ -115,8 +115,3 @@ jobs:
         run: |
           export KICAD_CLI="$PROGRAMFILES\KiCad\10.0\bin\kicad-cli.exe"
           pytest -q -rs tests/test_gate_kicad.py tests/test_pages_kicad.py tests/test_solid_kicad.py
-      - name: Only for a while, several KiCads that read the same schematic at the same time
-        if: success() || failure()
-        run: |
-          export KICAD_CLI="$PROGRAMFILES\KiCad\10.0\bin\kicad-cli.exe"
-          python .github/turns.py
